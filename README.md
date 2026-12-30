@@ -1,0 +1,91 @@
+# Ledger
+
+A personal finance app for one person, built for the iPad. Plain static files: HTML, CSS and JavaScript. Nothing to install and no build step.
+
+## Run it
+1. Put this folder on any static host (Netlify Drop, GitHub Pages, Cloudflare Pages). It needs an `https://` address.
+2. Open the address in Safari, tap **Share > Add to Home Screen**, then always open the app from that icon.
+3. Drop a bank CSV on **Update**, or import a backup in **Settings > Your data**.
+
+## How it fits together
+```
+storage.js  ->  S, the saved data  ->  engine.js  ->  book.js  ->  pages
+```
+Only `engine.js` calculates money. It takes the saved data, returns results, and never saves, reads the screen or changes the data. Pages show what `book.js` gives them.
+
+| File | What it holds |
+|---|---|
+| `config.js`, `storage.js` | Where data is kept (this iPad, or Supabase); the only code that touches storage |
+| `core.js` | Dates, categories, built-in shop rules, CSV parsing |
+| `engine.js` | Balances, months, gaps, loans, usual month, forecast |
+| `book.js` | The engine's results for the pages: accounts, one month (`pl`), closing, the forecast run (`fcRun`), goals |
+| `app-shell.js` | Saved data in memory, saving, navigation, shared charts |
+| `app-month.js`, `app-overtime.js`, `app-wealth.js`, `app-assume.js`, `app-update.js`, `app-settings.js` | One file a page |
+| `app-entry.js` | The + form |
+| `app-files.js` | Bank file readers |
+| `app-data.js` | Export, import, start |
+| `app-events.js` | Clicks and forms |
+| `convert.js` | Reads data from before version 12. Loaded only when it meets some. It holds the rules that used to be built in for you; once your data is updated and you no longer need old backups, you can delete it |
+| `theme.css`, `styles.css` | `theme.css` holds every colour, size and space; `styles.css` uses them |
+| `test-engine.js`, `check-theme.js` | `node test-engine.js` (one test a rule, made-up data), `node check-theme.js` |
+
+## Saved data (schemaVersion 2)
+Storage keys: `ledger` (everything below but the last two), `file/<id>`, `entry/<id>`, and `safety/*` for the copies taken before an import or the update to version 12. A backup is the same content in one JSON file.
+
+- `accounts`: id, name, type (cash, savings, invested, locked, deposit), currency; and where they apply: main, bank, since, number, categories (what pays into it), limit, return, lockedUntil. No balance is stored.
+- `balances`: account, date, amount. Only what you confirmed.
+- `files`: account, from, to, opening, closing, and `lines` (id, date, amount, text, details, category), as the bank wrote them.
+- `entries`: what you typed. from, to, date, amount, amountIn (between currencies), category, note, oneoff, explainsGap.
+- `corrections`: your choice for one bank line, by its id. category, other (account it moved to), amountIn, fee, split, oneoff, notHere.
+- `rules`: [keyword, category, Any | In | Out]. Yours come before the built-in ones.
+- `loans`: name, category, base, asOf.
+- `plan`: income, costs, order, inflation, marginalRate, goals.
+- `settings`: monthStart, firstMonth, usualMonths, bonusAbove, parentsLimit, currencyCategory, categories, buckets, away, rates, closed (each closed month with its lines), lastExport.
+
+## The formula
+Balance = last confirmed balance + transactions since, for every account. The type only decides what a difference means: open for cash and deposits, interest to confirm for savings, gain or loss for investments.
+
+For each month: start + left over - lent + gains + interest + unexplained + exchange + one-sided transfers + opening balances = end. `month(key).addsUp` checks it.
+
+## Closing a month
+A month runs from the 23rd to the 22nd. It closes when its bank files are complete, every line has a category and Reconcile has nothing left. A closed month is locked: it remembers its lines, and a late one counts in the current month, marked with its real month.
+
+## Bank files
+Société Générale, Revolut (consolidated statement) and Trade Republic (transaction export) are read as they are. Any other CSV asks which column is which. The Ledger template holds every account in one file:
+```
+date,account,amount,description,currency,balance,category,id
+```
+`account` is the name in Settings. Lines already here are skipped. A closing balance is checked against the file before.
+
+## Switching storage to Supabase
+
+1. Create a Supabase project. Then in **Authentication > Users > Add user**, create yourself with an email and a password.
+2. In the SQL editor, run:
+
+```sql
+create table public.ledger_kv (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  key text not null,
+  value jsonb,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, key)
+);
+alter table public.ledger_kv enable row level security;
+create policy "own rows" on public.ledger_kv
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+```
+
+3. In `config.js`, set `url` and `anonKey` from **Project settings > API**. The anon key is meant to be public: row level security keeps the rows yours.
+4. Open the app, sign in, then **Settings > Import data** with your latest export. Data is not copied from the iPad automatically.
+
+The app then saves every change to Supabase and reloads changes from other devices each time you come back to it. If two devices edit the same thing at once, the last save wins.
+
+**Another backend:** write an object with `init`, `get`, `set`, `list` and `remove` in `storage.js`, and pick it in the `Store` line at the bottom. No page needs to change.
+
+## Version 12
+- Data is saved in the format above. The first opening updates it, after keeping a copy (**Settings > Your data**). Versions before 12 cannot read it.
+- The forecast is one expected path from the engine. Simulated markets, low and high ranges, the stress test, cases and the risk column are gone.
+- Update has one list for closing a month. Any past month can be closed from it.
+- A new installation starts empty. Accounts, personal rules, limits and the bonus level are data, not code.
+- Over time uses the same lines as Month: refunds and other income are under Other, no longer inside Net pay.
+

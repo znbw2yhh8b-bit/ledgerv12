@@ -23,20 +23,41 @@
       if (best) { used.add(t.id); best.paid = { date: t.date, amt: t.amt }; delete best.late; }
     });
     items.sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || a.amt - b.amt);
-    const left = items.filter((x) => x.amt < 0 && !x.paid && (!x.date || x.date >= D.today || x.late));
-    return { items, leftSum: C.sum(left, (x) => -x.amt), leftN: left.length };
+    return { items };
   }
   function dueRow(x) { const done = !!x.paid; const diff = done && Math.abs(x.paid.amt - x.amt) >= 0.5; const st = done ? `<span class="ok">${icon('check', 'sm')} ${x.amt < 0 ? 'paid' : 'received'} ${fmtDate(x.paid.date)}${diff ? `: ${eur(Math.abs(x.paid.amt), 2)} instead of ${eur(Math.abs(x.amt), 2)}` : ''}</span>` : x.late ? '<span class="warn-t">not on your statements yet</span>' : x.date && x.date < D.today ? 'probably paid' : 'to come';
             return `<li class="txr ${done ? 'past' : ''}"><div class="tx-d">${done ? fmtDate(x.paid.date) : x.date ? fmtDate(x.date) : 'Plan'}</div><div class="tx-m"><div class="tx-n">${esc(x.name)}</div><div class="tx-s">${esc(x.sub)} · ${st}</div></div><div class="tx-a num ${x.amt > 0 ? 'pos' : ''}">${eurL(done ? x.paid.amt : x.amt, 2)}</div></li>`; }
   // Shared P&L subcategory row: Month → Statement and Over time → Actuals use the same markup and styling.
   const tmPnlSubRow = (cat, cells, month) => `<tr class="ot-sub"><th scope="row" class="tm-l"><button type="button" class="lnk" data-act="cf-cell" data-m="${esc(month || '')}" data-c="${esc(cat)}">${esc(cat)}</button></th>${cells.map((x) => `<td class="num ${x.cls || ''}"${x.style ? ` style="${x.style}"` : ''}>${tmNum(x.value)}</td>`).join('')}</tr>`;
-  // steering: the figure left to spend, then one bar split into spent, bills still due and left
-  function steerBar(spent, due, left, aria, centre) {
-    const tot = Math.max(1, spent + due + Math.max(0, left)); const pc = (v) => (Math.max(0, v) / tot * 100).toFixed(2) + '%';
-    const neg = left < 0;
-    return `<div class="sb"><div class="sb-v ${neg ? 'neg' : ''}">${esc(centre[0])}</div><div class="sb-l">${neg ? 'over the usual month' : esc(centre[1])}</div>
-      <div class="sb-bar" role="img" aria-label="${esc(aria)}"><i style="width:${pc(spent)};background:var(--s1)"></i><i style="width:${pc(due)};background:var(--s4)"></i><i style="width:${pc(left)};background:var(--s3)"></i></div>
-      <div class="legend sb-k"><span class="lg"><span class="lg-box" style="background:var(--s1)"></span>Spent ${eur(spent)}</span><span class="lg"><span class="lg-box" style="background:var(--s4)"></span>Bills due ${eur(due)}</span><span class="lg"><span class="lg-box" style="background:var(--s3)"></span>Left ${eur(Math.max(0, left))}</span></div></div>`;
+  // ---------- steering, for the current month: what is left of the budget, how the budget moved, and what the month saves ----------
+  const isPhone = () => window.innerWidth < 700;
+  // the countdown runs from the budget to nothing left: the line is what is left each day, the dashed line an even pace, the dotted one where the month is heading
+  function countdownSvg(s) {
+    let a = s.budget; const pts = [a].concat(s.vals.map((v) => (a -= v))), over = s.end < 0, W = isPhone() ? 326 : 540, H = isPhone() ? 220 : 264, m = { l: 2, r: 5, t: 22, b: over ? 48 : 26 }; const hi = Math.max(1, ...pts), lo = Math.min(0, s.end, ...pts), ph = H - m.t - m.b; const x = (i) => m.l + (W - m.l - m.r) * i / s.n, y = (v) => m.t + ph * (hi - v) / (hi - lo), z = y(0), e = y(s.end), last = s.n - 1;
+    let g = `<path class="cd-zone" d="M${x(0)},${y(s.budget)}L${x(s.n)},${z}L${x(0)},${z}Z"/><line class="base" x1="${x(0)}" x2="${x(s.n)}" y1="${z}" y2="${z}"/><line class="cd-even" x1="${x(0)}" y1="${y(s.budget)}" x2="${x(s.n)}" y2="${z}"/><path class="ln cd-ln" d="M${pts.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('L')}"/>`;
+    if (s.rest) g += `<line class="cd-to${over ? ' over' : ''}" x1="${x(s.day)}" y1="${y(s.left)}" x2="${x(s.n)}" y2="${e}"/><circle class="cd-end${over ? ' over' : ''}" cx="${x(s.n)}" cy="${e}" r="3.5"/>` + svgT(x(s.n), e + (over || z - e > 48 ? 20 : -26), `~ ${eur(Math.round(s.end / 10) * 10)}`, 'cap', 'end');
+    g += `<circle class="cd-dot" cx="${x(s.day)}" cy="${y(s.left)}" r="6"/>` + svgT(x(0), y(s.budget) - 9, eur(s.budget), 'cap', 'start');
+    [0, 7, 14, 21, last].forEach((d) => { const iso = C.dayAdd(s.from, d), n = +iso.slice(8); g += svgT(d === 0 ? x(0) : d === last ? x(s.n) : x(d + 0.5), H - 6, d === 0 || d === last || n <= 7 ? fmtDate(iso) : String(n), 'axis', d === 0 ? 'start' : d === last ? 'end' : 'middle'); });
+    return `<svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Left to spend by day: ${eurT(s.left)} on day ${s.day} of ${s.n} from a budget of ${eurT(s.budget)}, heading for ${eurT(s.end)}.">${g}</svg>`;
+  }
+  // the last six months and this one: the bar is what was spent, the line the budget that month had
+  function budgetSvg(key) {
+    const B = book(), ks = [-6, -5, -4, -3, -2, -1, 0].map((d) => C.addMonths(key, d)).filter((k) => k >= B.first && B.budget(k) != null); const v = ks.map((k) => Math.max(0, B.free(k))), u = ks.map((k) => B.budget(k)), W = isPhone() ? 326 : 400, H = 172, t = 20, ph = H - t - 24, mx = Math.max(1, ...v, ...u), slot = W / 7, bw = 24, y = (q) => t + ph * (1 - q / mx);
+    const g = ks.map((k, i) => { const cx = slot * (i + 0.5), now = k === key ? ' now' : '', h = v[i] ? Math.max(2, ph * v[i] / mx) : 0, cls = now ? 'cap' : 'axis'; return `<rect class="bg-b${v[i] > u[i] ? ' over' : now}" x="${cx - bw / 2}" y="${y(0) - h}" width="${bw}" height="${h}" rx="${Math.min(3, h / 2)}"/><line class="bg-u${now}" x1="${slot * i + 4}" x2="${slot * (i + 1) - 4}" y1="${y(u[i])}" y2="${y(u[i])}"/>` + svgT(cx, y(Math.max(u[i], v[i])) - 6, frNum(Math.round(u[i])), cls, 'middle') + svgT(cx, H - 6, ML(k).slice(0, 3), cls, 'middle'); }).join('');
+    return `<svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(ks.map((k, i) => `${ML(k)}: spent ${eurT(v[i])}, budget ${eurT(u[i])}`).join('; '))}">${g}<line class="base" x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}"/></svg>`;
+  }
+  function steerCard(key, A, U) {
+    const s = book().steering(key), due = dueThisMonth(D.now).items.filter((x) => x.amt < 0 && !x.paid && catBucket(x.sub) === 'home' && (!x.date || x.date >= D.today || x.late)), dueSum = C.sum(due, (x) => -x.amt); const li = (l, v) => `<li><span>${l}</span><b class="num">${v}</b></li>`, tr = (l, v, tot) => `<tr class="${tot ? 'tot' : ''}"><th scope="row" class="tm-l">${l}</th><td class="num">${tmNum(v, tot)}</td></tr>`;
+    // bills: the ones seen every month, and the rest of a usual month of Home and bills
+    const home = U ? (U.buckets.find((b) => b.id === 'home') || {}).amt || 0 : 0, toCome = Math.max(dueSum, home - A.cost.home, 0), other = toCome - dueSum;
+    const bills = `<details class="st-due" data-k="stdue"${ui.dOpen.stdue ? ' open' : ''}><summary><span>Bills to come</span><b class="num">${eur(toCome)}</b></summary><ul class="tx due">${due.map(dueRow).join('')}${other >= 1 ? `<li class="txr"><div class="tx-d"></div><div class="tx-m"><div class="tx-n">Other bills</div></div><div class="tx-a num">${eurL(-other, 2)}</div></li>` : ''}</ul></details>`;
+    if (s.budget == null) return `<section class="card" id="steer"><div class="card-h"><h2>Steering</h2></div><div class="sb-v">${eur(s.spent)}</div><div class="sb-l">spent</div><ul class="st-l stg-u">${li('Days left', s.rest)}</ul>${bills}</section>`;
+    const st = s.left < 0 ? ['bad', 'Over budget'] : s.ahead >= 0 ? ['good', `${eur(s.ahead)} ahead`] : ['warn', `${eur(-s.ahead)} behind`];
+    // the month if the budget is kept: the usual pay until the real one arrives; once over, what was really spent
+    const pay = U && A.in.pay < U.pay / 2 ? U.pay : A.in.pay, more = A.in.bonus + A.in.other, oneoff = A.cost.everyday + A.cost.lifestyle + A.cost.trips - s.spent, spend = Math.max(s.budget, s.spent); const rows = [['Pay', pay], ['Other income', more], ['Bills', 0 - A.cost.home - toCome], ['Tax', 0 - A.cost.tax], ['Family', 0 - A.cost.family], ['One-offs', 0 - oneoff], [s.left < 0 ? 'Spent' : 'Budget', 0 - spend]];
+    return `<section class="card" id="steer"><div class="card-h"><h2>Steering</h2><span class="tag tag-${st[0]}">${st[1]}</span></div>
+      <div class="stg"><div><div class="sb-v stg-v${s.left < 0 ? ' neg' : ''}">${eur(Math.abs(s.left))}</div><div class="sb-l">${s.left < 0 ? 'over budget' : 'left to spend'}</div><ul class="st-l stg-u">${li('Per day', s.perDay == null ? '–' : eur(s.perDay))}${li('Spent', eur(s.spent))}${li('Days left', s.rest)}</ul>${bills}</div>${countdownSvg(s)}</div>
+      <div class="stg-b"><div><h3>Budget</h3>${budgetSvg(key)}</div><div><h3>This month</h3><table class="tm-t ot-t w-kv"><tbody>${rows.filter(([l, v]) => l === 'Pay' || l === 'Budget' || l === 'Spent' || Math.abs(v) >= 0.5).map(([l, v]) => tr(l, v)).join('')}${tr('Saved', C.sum(rows, (r) => r[1]), true)}</tbody></table></div></div></section>`;
   }
   function vReport() {
     if (!D.keys.length) return emptyState() + sheetHtml();
@@ -45,22 +66,11 @@
     const uMoney = U ? U.spendable : null, uCosts = U ? U.costs : null, uLeft = U ? U.spendable - U.costs : null;
     // one-off income (a gift, a sale) is in Money in but not in the saving rate
     const wf = A.oneoff, rateA = A.rate;
-    // 2. steering, current cycle only
-    let steer = '';
-    if (isNow) {
-      const N = D.now; const d = dueThisMonth(N); const dueL = d.items.filter((x) => x.amt < 0 && !x.paid && (!x.date || x.date >= D.today || x.late) ); const dueSum = C.sum(dueL, (x) => -x.amt);
-      const spent = A.cost.total; const left = (uCosts || 0) - spent - dueSum; const daysLeft = Math.max(0, N.total - N.day); const perDay = daysLeft > 0 ? left / daysLeft : null;
-      const DIs = dayInfo(key); const pace = N.day >= 7 && DIs.homeDays ? DIs.homeSum / DIs.homeDays : null; /* from day 7: day-to-day at home per day, so a trip does not inflate it */ const track = pace != null ? spent + dueSum + pace * daysLeft : null;
-      const pair = (l, v, sub, cls) => `<div class="sv"><span class="sv-l">${l}</span><b class="num sv-v ${cls || ''}">${v}</b><span class="sv-s">${sub || ''}</span></div>`;
-      ui.mTrack = track; ui.mDue = dueSum; ui.mDueHtml = d.items.filter((x) => !x.paid).map(dueRow).join(''); const li = (l, v) => `<li><span>${l}</span><b class="num">${v}</b></li>`;
-      steer = `<section class="card" id="steer"><div class="card-h"><h2>Steering</h2><span class="muted sm">${esc(codeA)}</span></div>
-        ${steerBar(spent, dueSum, left, `Costs ${eurT(spent)} so far, bills still due ${eurT(dueSum)}, ${left >= 0 ? eurT(left) + ' left to spend' : eurT(-left) + ' over the usual month'}.`, [eur(Math.abs(left)), 'left to spend'])}
-        <hr class="st-hr"><ul class="st-l">${(left < 0 ? li('Usual per day', uCosts && N.total ? eur(uCosts / N.total) : '–') : li('Left per day', perDay == null ? '–' : eur(perDay)))}${li('Days left', `${daysLeft} out of ${N.total}`)}</ul>
-        <details class="st-due"${ui.stDueOpen ? ' open' : ''}><summary><span>Bills still due · ${dueL.length}</span><b class="num">${eur(dueSum)}</b></summary><ul class="tx due">${dueL.length ? dueL.map(dueRow).join('') : '<li class="muted sm pad">Nothing left to come.</li>'}</ul></details></section>`;
-    }
+    // 2. steering, current month only
+    const steer = isNow ? steerCard(key, A, U) : '';
     // 3. waterfall: money in, one step per bucket, left over
     const steps = [{ l: 'Money in', v: A.in.total, t: 'total' }].concat(C.BUCKET6.map(([b, n]) => ({ l: n, v: Math.abs(A.cost[b] || 0), t: (A.cost[b] || 0) >= 0 ? 'down' : 'up' })).filter((x) => x.v >= 0.5), [{ l: 'Left over', v: A.left, t: 'total' }]);
-    const bridge = `<section class="card"><div class="card-h"><h2>From money in to left over</h2><span class="muted sm">${esc(codeA)}, EUR</span></div>${bridgeSvg(steps, `Money in ${eurT(A.in.total)}, costs ${eurT(A.cost.total)}, left over ${eurT(A.left)}.`, isNow ? 540 : 0, isNow ? 300 : 0)}</section>`;
+    const bridge = `<section class="card"><div class="card-h"><h2>From money in to left over</h2><span class="muted sm">${esc(codeA)}, EUR</span></div>${bridgeSvg(steps, `Money in ${eurT(A.in.total)}, costs ${eurT(A.cost.total)}, left over ${eurT(A.left)}.`)}</section>`;
     // 4. the statement: Actual | Usual
     const open = ui.bkOpen || (ui.bkOpen = {});
     const row = (cls, label, a, u) => `<tr class="${cls}"><th scope="row" class="tm-l">${label}</th><td class="num">${tmNum(a, cls === 'tot')}</td><td class="num tm-u">${tmNum(u, cls === 'tot')}</td></tr>`;
@@ -86,17 +96,16 @@
     const flexA = C.sum(['everyday', 'lifestyle', 'trips'], (b) => A.cost[b] || 0); const chartT = C.sum(DI.vals, (x) => x); const gapT = Math.abs(chartT - flexA) > 1;
     const tie = gapT ? `<button type="button" class="tie-dot" data-act="info" data-v="tie" aria-label="Chart and statement differ" aria-expanded="${ui.info === 'tie'}"></button>` : '';
     const tieP = gapT && ui.info === 'tie' ? `<ul class="st-l tie-l"><li><span>Chart</span><b class="num">${eur(chartT)}</b></li><li><span>Statement</span><b class="num">${eur(flexA)}</b></li></ul>` : '';
-    const daily = DI.vals.some((v) => v > 0) ? `<section class="card" id="daily"><div class="card-h"><h2>Day to day</h2>${tie}<span class="muted sm">${DI.awayIx.size ? 'Line at home; days away lighter' : 'Everyday, lifestyle and trips, EUR'}</span></div>${tieP}${dayStripSvg(DI.vals, DI.awayIx, DI.rg.from, `Everyday, lifestyle and trips spending for each day of ${codeA}: ${eurT(C.sum(DI.vals, (x) => x))} in total.`)}${DI.cum.filter((v) => v != null).length >= 3 ? dayLineSvg({ n: DI.n, start: DI.rg.from, today: DI.open ? DI.upTo : null, series, aria: `Running total of everyday, lifestyle and trips spending on days at home: ${eurT(DI.cum[DI.upTo] || 0)} so far${DI.usual ? ` against ${eurT(DI.usual[DI.upTo] || 0)} in a usual month` : ''}.` }) : ''}</section>` : '';
+    const daily = DI.vals.some((v) => v > 0) ? `<section class="card" id="daily"><div class="card-h"><h2>Day to day</h2>${tie}<span class="muted sm">${DI.awayIx.size ? (isNow ? 'Days away lighter' : 'Line at home; days away lighter') : 'Everyday, lifestyle and trips, EUR'}</span></div>${tieP}${dayStripSvg(DI.vals, DI.awayIx, DI.rg.from, `Everyday, lifestyle and trips spending for each day of ${codeA}: ${eurT(C.sum(DI.vals, (x) => x))} in total.`)}${!isNow && DI.cum.filter((v) => v != null).length >= 3 ? dayLineSvg({ n: DI.n, start: DI.rg.from, today: DI.open ? DI.upTo : null, series, aria: `Running total of everyday, lifestyle and trips spending on days at home: ${eurT(DI.cum[DI.upTo] || 0)} so far${DI.usual ? ` against ${eurT(DI.usual[DI.upTo] || 0)} in a usual month` : ''}.` }) : ''}</section>` : '';
     // 6. metrics
     const MC = book().counts(key), MU = book().usualCounts(key); const MS = { now: [MC.groceries.n, MC.groceries.avg, MC.eating.n, MC.eating.avg], usual: [MU.groceries.n, MU.groceries.avg, MU.eating.n, MU.eating.avg] }; const mN = (v, isEur) => (v == null ? '<span class="muted">–</span>' : isEur ? tmNum(v) : String(Math.round(v * 10) / 10));
     const mr = (l, a, u, cls) => `<tr class="${cls || ''}"><th scope="row" class="tm-l">${l}</th><td class="num">${a}</td><td class="num tm-u">${u}</td></tr>`;
     const mg = (l) => `<tr class="tm-g"><th scope="rowgroup" class="tm-l">${l}</th><td colspan="2"></td></tr>`;
     const uRate = uMoney > 0 && uLeft != null ? uLeft / uMoney : null;
-    const extra = isNow && steer ? mg('This cycle') + mr('On track for', ui.mTrack == null ? '<span class="muted">–</span>' : tmNum(ui.mTrack), '<span class="muted">–</span>') + mr(`<button type="button" class="lnk" data-act="go-due">Bills still due</button>`, tmNum(ui.mDue || 0), '<span class="muted">–</span>') : '';
     const metrics = `<section class="card" id="metrics"><div class="card-h"><h2>Metrics</h2><span class="muted sm">Against the usual month</span></div><div class="tm-w ot-w m-w"><table class="tm-t ot-t m-t"><thead><tr><th scope="col" class="tm-l">EUR</th><th class="num${closed ? '' : ' tm-now'}" scope="col">${esc(codeA)}</th><th class="num tm-u" scope="col">Usual</th></tr></thead><tbody>`
       + mg('Key figures') + mr('Saving rate', pctS(rateA), uRate == null ? '–' : pctS(uRate), 'tot')
-      + extra + mg('Day to day') + mr('Per day at home', DI.perHome == null ? '<span class="muted">–</span>' : tmNum(DI.perHome), DI.uPerHome == null ? '<span class="muted">–</span>' : tmNum(DI.uPerHome)) + mr('Days away', String(DI.awayDays), '<span class="muted">–</span>') + mr('Spent while away', tmNum(DI.awaySum), '<span class="muted">–</span>') + mg('Food') + mr('Grocery trips', mN(MS.now[0]), mN(MS.usual[0])) + mr('Average grocery ticket', mN(MS.now[1], true), mN(MS.usual[1], true)) + mr('Eating-out times', mN(MS.now[2]), mN(MS.usual[2])) + mr('Average eating-out ticket', mN(MS.now[3], true), mN(MS.usual[3], true))
-      + `</tbody></table></div>${isNow && ui.dueOpen ? `<ul class="tx due">${ui.mDueHtml || '<li class="muted sm pad">Nothing left to come.</li>'}</ul>` : ''}</section>`;
+      + mg('Day to day') + mr('Per day at home', DI.perHome == null ? '<span class="muted">–</span>' : tmNum(DI.perHome), DI.uPerHome == null ? '<span class="muted">–</span>' : tmNum(DI.uPerHome)) + mr('Days away', String(DI.awayDays), '<span class="muted">–</span>') + mr('Spent while away', tmNum(DI.awaySum), '<span class="muted">–</span>') + mg('Food') + mr('Grocery trips', mN(MS.now[0]), mN(MS.usual[0])) + mr('Average grocery ticket', mN(MS.now[1], true), mN(MS.usual[1], true)) + mr('Eating-out times', mN(MS.now[2]), mN(MS.usual[2])) + mr('Average eating-out ticket', mN(MS.now[3], true), mN(MS.usual[3], true))
+      + `</tbody></table></div></section>`;
     // 7. flags, each linking to its lines
     const fl = []; const flag = (txt, attrs) => fl.push(`<li><button type="button" class="flag-r" ${attrs}><span class="grow">${esc(txt)}</span>${icon('chevR', 'sm')}</button></li>`);
     const todo = D.txs.filter((t) => t.month === key && t.cat === 'To classify').length; if (todo) flag(`${todo} line${todo > 1 ? 's' : ''} to classify`, `data-act="now-todo" data-m="${key}"`);
@@ -104,7 +113,7 @@
     if (A.late.length) flag(`${A.late.length} late line${A.late.length > 1 ? 's' : ''} from ${[...new Set(A.late.map((e) => ML(e.late)))].join(', ')}, ${eurT(Math.abs(C.sum(A.late, (e) => e.amount)))}`, `data-act="flag-q" data-m="${key}" data-q="from closed month"`);
     const flags = fl.length ? `<section class="card" id="flags"><div class="card-h"><h2>To look at</h2></div><ul class="flags">${fl.join('')}</ul></section>` : '';
     const lock = isClosed(key) ? `<div class="lockbar"><span class="sm muted">${icon('check', 'sm')} Closed. Late lines count in the current month.</span><button type="button" class="btn-ghost" data-act="reopen" data-v="${key}">Reopen</button></div>` : '';
-    return `<div class="mbar" id="mbar"><div class="mbar-in" role="group" aria-label="Cycle">${periodBarHtml(key)}</div></div>${lock}${steer ? `<div class="m-half">${steer}${bridge}</div>` : bridge}<div class="m-grid"><div class="m-main">${statement}</div><div class="m-side">${metrics}</div></div>${flags}${daily}${sheetHtml()}${moveHtml()}`;
+    return `<div class="mbar" id="mbar"><div class="mbar-in" role="group" aria-label="Cycle">${periodBarHtml(key)}</div></div>${lock}${steer || bridge}<div class="m-grid"><div class="m-main">${statement}</div><div class="m-side">${metrics}</div></div>${flags}${isNow ? bridge : ''}${daily}${sheetHtml()}${moveHtml()}`;
   }
   const periodBarHtml = (key) => { const ks = cycleKeys(); const i = ks.indexOf(key); return `<button type="button" class="btn-icon" data-act="per" data-v="-1" aria-label="Previous cycle" ${i <= 0 ? 'disabled' : ''}>${icon('chevL')}</button><b>${esc(cycleCode(key))}</b><button type="button" class="btn-icon" data-act="per" data-v="1" aria-label="Next cycle" ${i >= ks.length - 1 ? 'disabled' : ''}>${icon('chevR')}</button>`; };
   // the slim bar shows once the page header has scrolled out of view; the quick-add sheet takes focus when it opens

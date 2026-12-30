@@ -12,7 +12,7 @@
   const bankLine = (id) => { for (const f of Object.values(S.files)) { const t = f.lines.find((x) => x.id === id); if (t) return { ...t, account: f.account }; } return null; };
   const ACT = {
     // Month and Transactions
-    per: (v) => { const ks = cycleKeys(), k = ks[ks.indexOf(sharedMonth()) + +v]; if (k) setMonth(k); }, 'tm-month': (v, d) => { setMonth(d.m); goFrom('report'); }, 'go-due': () => { ui.dueOpen = !ui.dueOpen; render(); }, info: (v) => { ui.info = ui.info === v ? null : v; render(); }, 'bk-open': (v) => { ui.bkOpen = { ...(ui.bkOpen || {}), [v]: !(ui.bkOpen || {})[v] }; render(); },
+    per: (v) => { const ks = cycleKeys(), k = ks[ks.indexOf(sharedMonth()) + +v]; if (k) setMonth(k); }, 'tm-month': (v, d) => { setMonth(d.m); goFrom('report'); }, info: (v) => { ui.info = ui.info === v ? null : v; render(); }, 'bk-open': (v) => { ui.bkOpen = { ...(ui.bkOpen || {}), [v]: !(ui.bkOpen || {})[v] }; render(); },
     back: () => { const to = ui.from; ui.from = null; ui.fromTo = null; if (to) go(to); }, 'flag-q': (v, d) => showLines(d.m, { q: d.q || '' }), 'now-todo': (v, d) => showLines(d.m, { onlyTodo: true }), 'go-todo': (v) => showLines(v, { onlyTodo: true }), 'cf-cell': (v, d) => showLines(d.m || sharedMonth(), { cat: d.c || null }), 'cf-more': () => { ui.cfLimit = (ui.cfLimit || 40) + 40; render(); },
     'f-clear': (v) => { Object.assign(ui, { src: { src: null }, dir: { dir: null }, cat: { cat: null, bucket: null }, todo: { onlyTodo: false }, q: { q: '' } }[v], { cfLimit: 40, ruleOffer: null }); render(); },
     oneoff: (v) => { if (S.entries[v]) { const e = S.entries[v]; putEntry({ ...e, oneoff: !e.oneoff }); changed(); } else setLine(v, { oneoff: !(S.corrections[v] || {}).oneoff }); },
@@ -46,7 +46,7 @@
     else if (t.id === 'restore-in') { openBackup(t.files[0]); t.value = ''; }
     else if (t.id === 'a-cur') document.getElementById('a-rate-l').hidden = t.value !== 'USD';
     else if (t.classList.contains('sel-cat')) pickCategory(d.tx, t.value);
-    else if (d.set) { if (d.set === 'firstMonth') { if (t.value) s.firstMonth = t.value; } else if (v > 0) s[d.set] = d.set === 'usualMonths' ? Math.min(24, Math.round(v)) : v; else delete s[d.set]; done(); }
+    else if (d.set) { if (d.set === 'firstMonth') { if (t.value) s.firstMonth = t.value; } else if (v > 0 || (d.set === 'budgetCut' && v === 0)) s[d.set] = d.set === 'usualMonths' ? Math.min(24, Math.round(v)) : d.set === 'budgetCut' ? Math.min(90, v) : v; else delete s[d.set]; done(); }
     else if (d.setcur) { s.currencyCategory = { ...(s.currencyCategory || {}) }; if (t.value) s.currencyCategory[d.setcur] = t.value; else delete s.currencyCategory[d.setcur]; done(); }
     else if (d.bk6) { s.buckets = { ...(s.buckets || {}) }; const x = (s.categories || []).find((c) => c.name === d.bk6); if (x) x.bucket = t.value; else if (t.value === C.BUCKET6_OF[d.bk6]) delete s.buckets[d.bk6]; else s.buckets[d.bk6] = t.value; done(); }
     else if (d.acc) {

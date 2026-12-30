@@ -220,9 +220,6 @@ label:has(> input[type=checkbox]), label:has(> input[type=radio]), .chk { min-he
 .chart .ln.fc, .chart .fc .ln { stroke-dasharray: 5 4; }
 .chart .today { stroke: var(--line-2); stroke-width: 1; stroke-dasharray: 3 3; }
 
-.legend { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); font-size: var(--fs-1); color: var(--muted); }
-.lg-box { width: 10px; height: 10px; border-radius: var(--r-bar); display: inline-block; }
-
 /* ---------- touch ---------- */
 @media (pointer: coarse) {
   select, summary { min-height: var(--tap); }
@@ -495,9 +492,6 @@ a.flag-r { text-decoration: none; }
 /* Steering */
 .sv { display: flex; flex-direction: column; gap: var(--sp-hair); padding: var(--sp-1) var(--sp-4); border-left: var(--bw) solid var(--line); }
 .sv:first-child { border-left: 0; }
-.sv-l { font-size: var(--fs-cap); color: var(--ink-2); }
-.sv-v { font-size: var(--fs-4); font-weight: var(--fw-semi); letter-spacing: var(--track-tight); }
-.sv-s { font-size: var(--fs-cap); color: var(--ink-2); }
 @media (max-width: 900px) {
   .sv:nth-child(3) { border-left: 0; }
 }
@@ -506,19 +500,12 @@ a.flag-r { text-decoration: none; }
 .ot-t tr.ot-bk th, .ot-t tr.ot-bk td { padding-top: var(--sp-2); padding-bottom: var(--sp-2); }
 
 /* Month: steering | waterfall, half and half */
-.m-half { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--sp-4); align-items: stretch; margin-bottom: var(--sp-4); }
-@media (max-width: 1023px), (orientation: portrait) {
-  .m-half { grid-template-columns: minmax(0, 1fr); }
-}
 
-.st-hr { border: 0; border-top: var(--bw) solid var(--line); margin: var(--sp-3) 0 var(--sp-1); opacity: .7; }
 .st-l { list-style: none; margin: 0; padding: 0; }
 .st-l li, .st-due > summary { display: flex; justify-content: space-between; align-items: baseline; padding: var(--sp-2h) 0; border-bottom: var(--bw) solid var(--line); }
 .st-l li span, .st-due > summary span { color: var(--ink-2); }
 .st-due > summary::-webkit-details-marker { display: none; }
 .st-l li:last-child { border-bottom: 0; }
-.m-half > .card { margin: 0; display: flex; flex-direction: column; }
-.m-half > .card .chart, .m-half > .card svg:not(.ring) { flex: 1; }
 .m-side .m-t .tm-l { min-width: 0; white-space: normal; }
 .m-side .m-t td, .m-side .m-t th { min-width: 0; padding-left: var(--sp-2); padding-right: var(--sp-2); }
 .m-side .m-w { overflow-x: visible; }
@@ -562,12 +549,9 @@ a.flag-r { text-decoration: none; }
 .sheet { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; z-index: 60; background: var(--card); color: var(--ink); border: var(--bw) solid var(--line); border-radius: var(--r-card); box-shadow: var(--sh-pop); padding: var(--sp-4) var(--sp-5) var(--sp-5); }
 
 /* steering bar */
-.sb { display: grid; gap: var(--sp-1); padding: var(--sp-2) 0 var(--sp-1); }
+
 .sb-v { font-weight: var(--fw-semi); line-height: var(--lh-tight); font-variant-numeric: tabular-nums; font-size: var(--fs-hero); letter-spacing: var(--track-tight); }
 .sb-l { font-size: var(--fs-1); color: var(--muted); }
-.sb-bar { display: flex; gap: var(--sp-hair); margin-top: var(--sp-3); overflow: hidden; background: var(--surface-2); height: var(--bar-h-lg); border-radius: var(--r-full); }
-.sb-bar i { display: block; height: 100%; }
-.sb-k { margin-top: var(--sp-2); }
 
 /* steering: bills still due, opens in place */
 .st-due { border-top: var(--bw) solid var(--line); margin-top: var(--sp-1); }
@@ -634,7 +618,6 @@ a.flag-r { text-decoration: none; }
 .tbl tr.tot > td, .tbl tr.tot > th { font-weight: var(--fw-semi); background: none; border-top: var(--rule-total); }
 .tm-t .tm-plan { font-style: normal; background: var(--accent-soft); color: var(--ink-2); }
 .tm-t tr.tot:last-child th, .tm-t tr.tot:last-child td { border-bottom: var(--rule-grand); }
-.legend .lg { display: inline-flex; align-items: center; gap: var(--sp-2); }
 @media (max-width: 760px)  {
   .top .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 8; height: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--nav-bg); overflow: visible; }
   .top .tab { flex: 1; min-width: 0; flex-direction: column; justify-content: center; gap: var(--sp-hair); height: var(--tabbar-h); padding: 0; font-size: var(--fs-micro); position: relative; border-bottom: 0; }
@@ -671,3 +654,29 @@ a.btn-sm { text-decoration: none; }
 .lockbar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
 .tx-c { justify-self: start; }
 .flags { list-style: none; margin: 0; padding: 0; }
+
+/* ---------- Month: steering ---------- */
+.stg { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--sp-5); align-items: center; }
+.stg-v { font-size: calc(var(--fs-hero) + var(--sp-3)); }
+.stg-v.neg { color: var(--bad); }
+.stg-u { margin-top: var(--sp-3); border-top: var(--bw) solid var(--line); }
+.stg .st-due { margin-top: 0; }
+.stg-b { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-5); margin-top: var(--sp-4); padding-top: var(--sp-4); border-top: var(--bw) solid var(--line); }
+.stg-b h3 { margin: 0 0 var(--sp-2); }
+.tag-good { color: var(--good); background: var(--good-soft); }
+.tag-warn { color: var(--warn); background: var(--warn-soft); }
+.tag-bad { color: var(--bad); background: var(--bad-soft); }
+.chart .cd-zone { fill: var(--surface-2); }
+.chart .cd-even { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 5 4; }
+.chart .cd-ln { stroke: var(--s1); stroke-width: 3; }
+.chart .cd-to { stroke: var(--s1); stroke-width: 2; stroke-dasharray: 1 6; stroke-linecap: round; }
+.chart .cd-to.over { stroke: var(--amber); }
+.chart .cd-dot { fill: var(--s1); stroke: var(--card); stroke-width: 3; }
+.chart .cd-end { fill: var(--s1); }
+.chart .cd-end.over { fill: var(--amber); }
+.chart .bg-b { fill: var(--s4); }
+.chart .bg-b.now { fill: var(--s1); }
+.chart .bg-b.over { fill: var(--amber); }
+.chart .bg-u { stroke: var(--ink-3); stroke-width: 2; }
+.chart .bg-u.now { stroke: var(--s1); }
+@media (max-width: 700px) { .stg, .stg-b { grid-template-columns: minmax(0, 1fr); } }

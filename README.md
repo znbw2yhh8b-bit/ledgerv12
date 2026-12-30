@@ -40,12 +40,15 @@ Storage keys: `ledger` (everything below but the last two), `file/<id>`, `entry/
 - `rules`: [keyword, category, Any | In | Out]. Yours come before the built-in ones.
 - `loans`: name, category, base, asOf.
 - `plan`: income, costs, order, inflation, marginalRate, goals.
-- `settings`: monthStart, firstMonth, usualMonths, bonusAbove, parentsLimit, currencyCategory, categories, buckets, away, rates, closed (each closed month with its lines), lastExport.
+- `settings`: monthStart, firstMonth, usualMonths, bonusAbove, budgetCut, parentsLimit, currencyCategory, categories, buckets, away, rates, closed (each closed month with its lines), lastExport.
 
 ## The formula
 Balance = last confirmed balance + transactions since, for every account. The type only decides what a difference means: open for cash and deposits, interest to confirm for savings, gain or loss for investments.
 
 For each month: start + left over - lent + gains + interest + unexplained + exchange + one-sided transfers + opening balances = end. `month(key).addsUp` checks it.
+
+## The budget
+Free spending is everything in Everyday, Lifestyle and Trips, one-offs aside. A month's budget is the median of the last 6 closed months, less the percentage in Settings (10%). It changes only when a month closes. Bills, tax, family support and loans stay outside it. `steering(key)` gives what is left, the even pace and where the month is heading.
 
 ## Closing a month
 A month runs from the 23rd to the 22nd. It closes when its bank files are complete, every line has a category and Reconcile has nothing left. A closed month is locked: it remembers its lines, and a late one counts in the current month, marked with its real month.
@@ -81,6 +84,9 @@ create policy "own rows" on public.ledger_kv
 The app then saves every change to Supabase and reloads changes from other devices each time you come back to it. If two devices edit the same thing at once, the last save wins.
 
 **Another backend:** write an object with `init`, `get`, `set`, `list` and `remove` in `storage.js`, and pick it in the `Store` line at the bottom. No page needs to change.
+
+## Version 12.1
+Steering is one card: the budget, what is left by day, the last six budgets, and what the month saves. It replaces the bar, "On track for" and the running line of the current month.
 
 ## Version 12
 - Data is saved in the format above. The first opening updates it, after keeping a copy (**Settings > Your data**). Versions before 12 cannot read it.

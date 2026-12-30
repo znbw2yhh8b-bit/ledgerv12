@@ -31,6 +31,7 @@
   --s1: var(--blue-700); --s2: var(--blue-300); --s3: var(--slate-500); --s4: var(--slate-300); --s5: var(--blue-800);
   --t0: var(--blue-800); --t1: var(--blue-700); --t2: var(--blue-500); --t3: var(--blue-300); --t4: var(--slate-300);
   --grid: var(--slate-200); --axis: var(--slate-300); --chart-cost: var(--slate-400);
+  --n1: var(--slate-500); --n2: var(--slate-400); --n3: var(--slate-300); /* neutral ramp: costs that come and go */
 
   /* ---- type ---- */
   --f-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
@@ -81,6 +82,7 @@
     --s1: var(--blue-400); --s2: var(--blue-700); --s3: var(--slate-400); --s4: var(--navy-700); --s5: var(--blue-300);
     --t0: var(--blue-300); --t1: var(--blue-400); --t2: var(--blue-500); --t3: var(--blue-700); --t4: var(--navy-700);
     --grid: var(--navy-800); --axis: var(--navy-700); --chart-cost: var(--slate-500);
+    --n1: var(--slate-200); --n2: var(--slate-400); --n3: var(--slate-600);
     --sh-card: none; --sh-pop: 0 12px 32px rgba(0, 0, 0, 0.6);
   }
 }

@@ -85,6 +85,9 @@ The app then saves every change to Supabase and reloads changes from other devic
 
 **Another backend:** write an object with `init`, `get`, `set`, `list` and `remove` in `storage.js`, and pick it in the `Store` line at the bottom. No page needs to change.
 
+## Version 12.2
+- Over time, Actuals: one chart for everything. Tap the title to choose what it shows, a row to open it, a month to read it, and Compare to put up to three lines together. Costs, money in, left over (with and without bonus), saving rate, every category and the habits are all there. The table is the same.
+
 ## Version 12.1
 Steering is one card: the budget, what is left by day, the last six budgets, and what the month saves. It replaces the bar, "On track for" and the running line of the current month.
 

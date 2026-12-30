@@ -59,7 +59,7 @@
 
   // ---------- saving: every read and write goes through Store (storage.js) ----------
   // keys: ledger (everything but the two below), file/<id> (one bank file with its lines), entry/<id> (one typed entry), safety/* (copies taken before an import or an update)
-  const APP_VERSION = '12.2', SCHEMA = 2, SAFE = 'safety/', BEFORE_IMPORT = SAFE + 'before-import', BEFORE_12 = SAFE + 'before-12';
+  const APP_VERSION = '12.3', SCHEMA = 2, SAFE = 'safety/', BEFORE_IMPORT = SAFE + 'before-import', BEFORE_12 = SAFE + 'before-12';
   let sync = 'starting', loaded = false, timer = 0, writing = false, dirty = false; // nothing is written before the saved data has loaded
   const ONLINE = () => Store.backend !== 'local';
   function setSync(x) { const prev = sync; sync = x; ['sync', 'sync-side'].forEach((id) => { const el = document.getElementById(id); if (el) el.outerHTML = syncPill(id === 'sync-side'); }); if (x !== prev && x === 'error') toast('Last save failed'); }

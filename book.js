@@ -37,18 +37,10 @@
 
   // ---------- lines and months ----------
   // income typed straight into savings or an investment is kept apart in the lists; the month counts it
-  const isDirect = (t) => t.typed && t.kind === 'income' && acc(t.acct).type !== 'cash';
-  const bookLines = (all) => book().lines.filter((t) => all || !isDirect(t));
+  const bookLines = (all) => book().lines.filter((t) => all || !t.direct);
   const usualOf = (k) => book().usual(k), dayInfo = (k) => book().daily(k);
-  // one month: money in, costs by group and category, left over, and where the money went
-  function pl(k) {
-    D.pl = D.pl || {}; if (D.pl[k]) return D.pl[k]; const B = book(), m = B.month(k), by = {}, directBy = {}; const add = (o, x, v) => { o[x] = C.r2((o[x] || 0) + v); };
-    B.lines.forEach((t) => { if (t.month !== k) return; if (isDirect(t)) add(directBy, t.acct, t.amt); else if (t.kind === 'income' || t.kind === 'cost') add(by, t.cat, t.amt); });
-    const direct = C.r2(C.sum(Object.values(directBy))), bonus = m.income.Bonus || 0, spendable = C.r2(m.incomeTotal - bonus - direct), other = C.otherIncome(by); const cost = { total: m.costTotal }, cats = {}, inCats = {}, assets = {};
-    m.buckets.forEach((b) => { cost[b.id] = b.total; }); C.incomeCats().forEach((c) => { inCats[c] = by[c] || 0; }); Object.keys(by).forEach((c) => { if (C.catGroup(c) !== 'in') cats[c] = 0 - by[c]; });
-    m.accounts.forEach((r) => { const x = rowOf(acc(r.account)); assets[x] = (assets[x] || 0) + r.flow; }); assets.total = C.r2(C.sum(Object.values(assets))); const s = B.saving(k);
-    return (D.pl[k] = { key: k, in: { pay: C.r2(spendable - other), bonus, other: C.r2(other + direct), direct, spendable, total: m.incomeTotal }, inCats, cost, cats, left: m.left, directBy, assets, rate: s.rate, oneoff: s.oneoff, lent: m.lent, elsewhere: C.r2(0 - m.walk.oneSided), late: m.late });
-  }
+  // the figures of one month: money in, costs by group and category, left over, where it went, and the metrics
+  const pl = (k) => book().period([k]);
 
   // ---------- closing a month: it is locked, and remembers its lines ----------
   const isClosed = (k) => !!(S.settings.closed || {})[k];
@@ -64,9 +56,9 @@
     if (D.fc) return D.fc; const P = S.plan, B = book(), start = fcStartKey(), part = fcPart(), y0 = fcY1() - 1; const done = part > 0 ? B.complete.filter((k) => fyOf(k) === y0 && k <= start) : [];
     // the rest of the part year: each line's year less what its closed months already show, never below zero, so a bonus already paid is not planned again
     let rest = null; if (done.length) {
-      const act = done.map(pl), left = (yr, got) => Math.max(0, yr - got), on = P.income.filter((l) => l.on !== false); rest = { income: {}, costs: {} };
-      on.forEach((l) => { const yr = Engine.lineAt(l, y0), got = l.account ? C.sum(act, (m) => m.directBy[l.account] || 0) : 0; if (l.id === 'pay') rest.income.pay = left(yr, C.sum(act, (m) => m.in.spendable)); else if (l.id === 'bonus') rest.income.bonus = left(yr, C.sum(act, (m) => m.in.bonus)); else if (got && on.filter((x) => x.account === l.account).length === 1) rest.income[l.id] = left(yr, got); });
-      C.BUCKET6.forEach(([b]) => { const yr = C.sum(P.costs.filter((l) => l.bucket === b), (l) => Engine.lineAt(l, y0)), got = C.sum(act, (m) => m.cost[b] || 0); if (yr || got) rest.costs[b] = left(yr, got); });
+      const act = B.period(done), left = (yr, got) => Math.max(0, yr - got), on = P.income.filter((l) => l.on !== false); rest = { income: {}, costs: {} };
+      on.forEach((l) => { const yr = Engine.lineAt(l, y0), got = l.account ? act.directBy[l.account] || 0 : 0; if (l.id === 'pay') rest.income.pay = left(yr, act.in.spendable); else if (l.id === 'bonus') rest.income.bonus = left(yr, act.in.bonus); else if (got && on.filter((x) => x.account === l.account).length === 1) rest.income[l.id] = left(yr, got); });
+      C.BUCKET6.forEach(([b]) => { const yr = C.sum(P.costs.filter((l) => l.bucket === b), (l) => Engine.lineAt(l, y0)), got = act.cost[b] || 0; if (yr || got) rest.costs[b] = left(yr, got); });
     }
     const from = Object.fromEntries(B.month(start).accounts.map((r) => [r.account, r.end])); let t = 0;
     const years = Engine.forecast(P, { accounts: B.accounts, start: from, firstYear: fcY1(), part, rest, years: FC_YEARS }).map((y) => { const est = y.part < 1, n = fcPlace(start); t += y.part; return { ...y, code: yearCode(y.year, est ? 'E' : 'F'), sub: est ? `${n}A + ${12 - n}F` : '', done: est ? done : [], real: y.endTotal / Math.pow(1 + (+P.inflation || 0), t) }; });

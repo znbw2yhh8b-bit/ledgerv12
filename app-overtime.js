@@ -1,28 +1,21 @@
 'use strict';
-  // ---------- Over time: Actuals by month, and the forecast by year. Every figure comes from book.js; this page only adds up and averages months ----------
+  // ---------- Over time: Actuals by month, and the forecast by year. Every figure comes from the engine, for one month or for several; this page only shows them ----------
   const OT_ROWS = [['h', 'Money in'], ['in.pay', 'Net pay'], ['in.bonus', 'Bonus'], ['in.other', 'Other'], ['in.total', 'Money in', 'tot'],
     ['h', 'Costs']].concat(C.BUCKET6.map(([id, n]) => ['cost.' + id, n, 'ot-bk']), [['cost.total', 'Costs', 'tot'], ['left', 'Left over', 'tot']]);
   const otGet = (c, id) => { if (!c) return null; if (id === 'left') return c.left; const [g, f] = id.split('.'); return c[g] ? c[g][f] || 0 : null; };
-  // several months as one column: their sum, or their average
-  function otSum(ms, avg) { if (!ms.length) return null; const n = avg ? ms.length : 1; const o = { left: C.sum(ms, (m) => m.left) / n }; ['in', 'cost', 'cats', 'inCats', 'assets', 'directBy'].forEach((g) => { o[g] = {}; ms.forEach((m) => Object.entries(m[g]).forEach(([k, v]) => { o[g][k] = (o[g][k] || 0) + v / n; })); }); return o; }
-  // cols = [{ c: figures, h: heading, sub, cls, act: month it opens, ks: months of an average or a total }]
+  // where the left over went: the same lines as on Month. They add up to it
+  const otWent = () => assetRows().map(([k, n]) => [n, (c) => c.assets[k] || 0]).concat([[`Lent to ${book().loans.map((l) => l.name).join(', ')}`, (c) => c.lent], ['Other side not here', (c) => c.elsewhere]]);
+  // cols = [{ c: figures, h: heading, sub, cls, act: month it opens }]
   function otTable(cols) {
     const open = ui.otBkOpen || (ui.otBkOpen = {}); const cells = (get, show) => cols.map((q) => `<td class="num ${q.cls || ''}">${show(get(q))}</td>`).join(''); const row = (cls, label, get, show) => `<tr class="${cls || ''}"><th scope="row" class="tm-l">${label}</th>${cells(get, show || ((v) => tmNum(v, cls === 'tot')))}</tr>`;
     const group = (label) => `<tr class="tm-g"><th scope="rowgroup" class="tm-l">${label}</th><td colspan="${cols.length}"></td></tr>`;
+    const toggle = (b, label) => `<button type="button" class="bk-t" data-ot="bk-open" data-v="${b}" aria-expanded="${!!open[b]}">${icon(open[b] ? 'chevD' : 'chevR', 'sm')}${esc(label)}</button>`;
+    const leftRow = (label) => row('tot', toggle('left', label), (q) => q.c.left) + (open.left ? otWent().filter(([, get]) => cols.some((q) => Math.abs(get(q.c)) >= 0.5)).map(([n, get]) => row('ot-sub', esc(n), (q) => get(q.c))).join('') : '');
     const bucket = (id, label) => { const b = id.slice(5); const cats = open[b] ? [...new Set(cols.flatMap((q) => Object.keys(q.c.cats)))].filter((c) => C.bucket6Of(c) === b).map((c) => ({ c, max: Math.max(...cols.map((q) => q.c.cats[c] || 0)), some: cols.some((q) => Math.abs(q.c.cats[c] || 0) >= 0.5) })).filter((x) => x.some).sort((x, y) => y.max - x.max) : [];
-      return row('ot-bk', `<button type="button" class="bk-t" data-ot="bk-open" data-v="${b}" aria-expanded="${!!open[b]}">${icon(open[b] ? 'chevD' : 'chevR', 'sm')}${esc(label)}</button>`, (q) => otGet(q.c, id)) + cats.map((x) => tmPnlSubRow(x.c, cols.map((q) => ({ value: q.c.cats[x.c] || 0, cls: q.cls || '' })), D.now.key)).join(''); };
+      return row('ot-bk', toggle(b, label), (q) => otGet(q.c, id)) + cats.map((x) => tmPnlSubRow(x.c, cols.map((q) => ({ value: q.c.cats[x.c] || 0, cls: q.cls || '' })), D.now.key)).join(''); };
     const head = `<tr><th scope="col" class="tm-l">EUR</th>${cols.map((q) => `<th scope="col" class="num ${q.cls || ''}">${q.act ? `<button type="button" class="tm-hb" data-act="tm-month" data-m="${q.act}">${esc(q.h)}</button>` : esc(q.h)}${q.sub ? `<small>${esc(q.sub)}</small>` : ''}</th>`).join('')}</tr>`;
-    const body = OT_ROWS.map(([id, label, cls]) => (id === 'h' ? group(label) : cls === 'ot-bk' ? bucket(id, label) : row(cls, label, (q) => otGet(q.c, id)))).join('') + group('Metrics') + OT_METRICS.map(([label, m, show]) => row('', label, (q) => otMetricValue(q, m), show)).join('');
+    const body = OT_ROWS.map(([id, label, cls]) => (id === 'h' ? group(label) : cls === 'ot-bk' ? bucket(id, label) : id === 'left' ? leftRow(label) : row(cls, label, (q) => otGet(q.c, id)))).join('') + `<tr class="tm-g"><th scope="rowgroup" class="tm-l">${toggle('metrics', 'Metrics')}</th><td colspan="${cols.length}"></td></tr>` + (open.metrics ? OT_METRICS.map(([label, m, show]) => row('', label, (q) => (q.c ? q.c.metrics[m] : null), show)).join('') : '');
     return `<div class="tm-w ot-w"><table class="tm-t ot-t"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
-  }
-  function otMonthMetrics(k) {
-    const di = dayInfo(k), n = book().counts(k); return { rate: pl(k).rate, perHome: di.perHome, homeSum: di.homeSum, homeDays: di.homeDays, awayDays: di.awayDays, awaySum: di.awaySum, groceryTrips: n.groceries.n, groceryAvg: n.groceries.avg, groceryTotal: n.groceries.total, eatingTimes: n.eating.n, eatingAvg: n.eating.avg, eatingTotal: n.eating.total };
-  }
-  // over several months: an average of the months, or the total of the whole period
-  function otMetricValue(q, m) {
-    const rows = (q.ks || [q.k]).map(otMonthMetrics), avg = q.metricMode === 'avg'; const got = (f) => rows.map((x) => x[f]).filter((v) => v != null && isFinite(v)); const sum = (f) => (got(f).length ? C.sum(got(f)) : null), mean = (f) => (got(f).length ? C.sum(got(f)) / got(f).length : null); const per = (a, b) => (sum(b) > 0 ? sum(a) / sum(b) : null);
-    if (avg) return mean(m); if (m === 'perHome') return per('homeSum', 'homeDays'); if (m === 'groceryAvg') return per('groceryTotal', 'groceryTrips'); if (m === 'eatingAvg') return per('eatingTotal', 'eatingTimes'); if (m !== 'rate') return sum(m);
-    const ms = (q.ks || [q.k]).map(pl), one = C.sum(ms, (x) => x.oneoff), inn = C.sum(ms, (x) => x.in.total) - one; return inn > 0 ? (C.sum(ms, (x) => x.left) - one) / inn : 0;
   }
   const otShow = (f) => (v) => (v == null ? '<span class="muted">–</span>' : f(v)), otCount = otShow((v) => String(Math.round(v * 10) / 10));
   const OT_METRICS = [['Saving rate', 'rate', otShow(pctS)], ['Per day at home', 'perHome', tmNum], ['Days away', 'awayDays', otCount], ['Spent while away', 'awaySum', tmNum], ['Grocery trips', 'groceryTrips', otCount], ['Average grocery ticket', 'groceryAvg', tmNum], ['Eating-out times', 'eatingTimes', otCount], ['Average eating-out ticket', 'eatingAvg', tmNum]];
@@ -30,13 +23,13 @@
   // ---- Actuals: each month, then averages and totals ----
   const otClosed = () => D.complete.filter((k) => k >= book().first), otYear = () => otClosed().filter((k) => k.slice(0, 4) === D.now.key.slice(0, 4)).concat(D.now.key), otFiscal = () => otClosed().filter((k) => fyOf(k) === fyOf(D.now.key)).concat(D.now.key);
   function otActualCols() {
-    const th = D.now.key, closed = otClosed(); const cs = closed.map((k) => ({ c: pl(k), h: monCode(k, 'A'), act: k, k })); cs.push({ c: pl(th), h: monCode(th, 'C'), cls: 'tm-now', act: th, k: th }); if (!closed.length) return cs;
-    const col = (h, sub, ks, avg) => ({ c: otSum(ks.map(pl), avg), h, sub, sum: 1, ks, metricMode: avg ? 'avg' : '', cls: avg ? 'tm-u ot-sum' : 'tm-u' }); const n = (ks) => `${ks.length} month${ks.length > 1 ? 's' : ''}`;
+    const th = D.now.key, closed = otClosed(); const cs = closed.map((k) => ({ c: pl(k), h: monCode(k, 'A'), act: k })); cs.push({ c: pl(th), h: monCode(th, 'C'), cls: 'tm-now', act: th }); if (!closed.length) return cs;
+    const col = (h, sub, ks, avg) => ({ c: book().period(ks, avg), h, sub, cls: avg ? 'tm-u ot-sum' : 'tm-u' }); const n = (ks) => `${ks.length} month${ks.length > 1 ? 's' : ''}`;
     return cs.concat([col('Average', 'last ' + n(closed.slice(-6)), closed.slice(-6), true), col(th.slice(0, 4), n(otYear()), otYear()), col('FY' + String(fyOf(th)).slice(2), n(otFiscal()), otFiscal()), col('Total', 'last ' + n(closed.slice(-12)), closed.slice(-12))]);
   }
   // ---- Forecast: the year so far (actuals), then each fiscal year ----
   function fcTable(f) {
-    const cols = [['Year ' + D.now.key.slice(0, 4), otYear()], ['FY' + String(fyOf(D.now.key)).slice(2) + ' so far', otFiscal()]].map(([h, ks]) => ({ h, sub: `${ks.length} of 12`, a: otSum(ks.map(pl)), cls: 'tm-u' })).concat(f.years.map((y) => ({ h: y.code, sub: y.sub, y, a: y.done.length ? otSum(y.done.map(pl)) : null, cls: 'tm-plan' })));
+    const cols = [['Year ' + D.now.key.slice(0, 4), otYear()], ['FY' + String(fyOf(D.now.key)).slice(2) + ' so far', otFiscal()]].map(([h, ks]) => ({ h, sub: `${ks.length} of 12`, a: book().period(ks), cls: 'tm-u' })).concat(f.years.map((y) => ({ h: y.code, sub: y.sub, y, a: book().period(y.done), cls: 'tm-plan' })));
     // income lines: your plan's names; real pay and bonus sit on their own lines, and money paid straight into an account on the line that goes there
     const plan = S.plan.income.filter((l) => l.on !== false), nm = (l) => (l && l.name) || 'Income'; const payN = nm(plan.find((l) => l.id === 'pay') || { name: 'Net pay' }), bonN = nm(plan.find((l) => l.id === 'bonus') || { name: 'Bonus' }); const dirN = (id) => { const l = plan.find((x) => x.account === id); return l ? nm(l) : 'Paid into ' + accName(id); };
     const dirs = [...new Set(cols.flatMap((q) => (q.a ? Object.keys(q.a.directBy) : [])))]; const names = [...new Set(f.years.flatMap((y) => Object.keys(y.income)).concat(cols.some((q) => q.a) ? [payN, bonN, ...dirs.map(dirN)] : []))];
@@ -61,15 +54,16 @@
   const ocUp = (id) => (id.startsWith('cat:') ? 'cost.' + C.bucket6Of(id.slice(4)) : /^cost\.(?!total)/.test(id) ? 'cost.total' : /^in\.(?!total)/.test(id) ? 'in.total' : null);
   const ocUnit = (id) => (id === 'm:rate' ? '%' : OC_COUNT.includes(id.slice(2)) ? 'n' : '€');
   const ocFmt = (id) => ({ '%': pctS, n: (v) => String(Math.round(v * 10) / 10), '€': (v) => eur(v) }[ocUnit(id)]);
-  function ocVal(k, id) { const p = pl(k); if (id === 'leftx') return p.left - p.in.bonus - p.in.direct; if (id.startsWith('cat:')) return p.cats[id.slice(4)] || 0; if (id.startsWith('m:')) return otMonthMetrics(k)[id.slice(2)]; return otGet(p, id) || 0; }
+  // one line of a month or of a period, as the engine gives it
+  const ocGet = (p, id) => (id === 'leftx' ? p.regular : id.startsWith('cat:') ? p.cats[id.slice(4)] || 0 : id.startsWith('m:') ? p.metrics[id.slice(2)] : otGet(p, id) || 0), ocVal = (k, id) => ocGet(pl(k), id);
   function ocParts(id, ks) {
     if (id === 'cost.total') return C.BUCKET6.map(([b]) => 'cost.' + b); if (id === 'in.total') return ['in.pay', 'in.bonus', 'in.other']; if (!id.startsWith('cost.')) return [];
-    const sum = (c) => C.sum(ks, (k) => pl(k).cats[c] || 0), l = [...new Set(ks.flatMap((k) => Object.keys(pl(k).cats)))].filter((c) => C.bucket6Of(c) === id.slice(5) && sum(c) >= 1).sort((x, y) => sum(y) - sum(x)).map((c) => 'cat:' + c);
+    const all = book().period(ks).cats, sum = (c) => all[c], l = Object.keys(all).filter((c) => C.bucket6Of(c) === id.slice(5) && sum(c) >= 1).sort((x, y) => sum(y) - sum(x)).map((c) => 'cat:' + c);
     return l.length > 6 ? l.slice(0, 5).concat('rest') : l;
   }
-  const ocPartVal = (k, id, parts, p) => (p === 'rest' ? ocVal(k, id) - C.sum(parts, (q) => (q === 'rest' ? 0 : ocVal(k, q))) : ocVal(k, p));
+  const ocPart = (p, id, parts, x) => (x === 'rest' ? ocGet(p, id) - C.sum(parts, (q) => (q === 'rest' ? 0 : ocGet(p, q))) : ocGet(p, x));
   function ocData(sel) { const closed = otClosed().slice(ocN() ? -ocN() : 0), one = sel.length === 1, ks = one || !closed.length ? closed.concat(D.now.key) : closed, parts = one ? ocParts(sel[0], ks) : [], at = ks.includes(ui.ocAt) ? ui.ocAt : null; return { closed, one, ks, parts: parts.length > 1 ? parts : [], at }; }
-  function ocMean(id, closed) { return !closed.length ? null : id.startsWith('m:') ? otMetricValue({ ks: closed, metricMode: 'avg' }, id.slice(2)) : C.sum(closed, (k) => ocVal(k, id)) / closed.length; }
+  function ocMean(id, closed) { const p = book().period(closed, true); return p && ocGet(p, id); }
   function ocChart(sel, d) {
     const { closed, one, ks, parts, at } = d, phone = window.innerWidth < 700, W = phone ? 326 : 556, H = phone ? 250 : 344, L = 44, T = 12, B = 38, slot = (W - L) / ks.length, bw = Math.min(28, slot * 0.62), f = ocFmt(sel[0]), money = ocUnit(sel[0]) === '€', slots = ocSlots(sel);
     const vals = sel.map((id) => ks.map((k) => ocVal(k, id))), all = vals.flat().filter((v) => v != null), top = Math.max(1e-6, ...all) * 1.04, low = Math.min(0, ...all) * 1.08, y = (v) => T + (H - T - B) * (top - v) / (top - low), cx = (i) => L + slot * (i + 0.5);
@@ -79,7 +73,7 @@
     if (one) ks.forEach((k, i) => {
       const v = vals[0][i], x = cx(i) - bw / 2; if (!v) return; let q = '';
       if (v < 0) q = `<rect x="${x.toFixed(1)}" y="${y(0).toFixed(1)}" width="${bw.toFixed(1)}" height="${(y(v) - y(0)).toFixed(1)}" rx="3" fill="var(--s3)"/>`;
-      else { const z = (parts.length ? parts.map((p) => [Math.max(0, ocPartVal(k, sel[0], parts, p)), OC_PART[parts.indexOf(p)]]) : [[v, 'var(--s1)']]).filter(([n]) => n > 0), sc = v / C.sum(z, ([n]) => n); let a0 = 0; const last = z.map(([n]) => y(0) - y(n * sc) > 3).lastIndexOf(true); z.forEach(([n, c], j) => { const y1 = y(a0 + n * sc), h = y(a0) - y1 - (j ? 1.5 : 0); a0 += n * sc; if (h > 0.5 && j <= last) q += j === last ? top4(x, y1, bw, h, c) : `<rect x="${x.toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="${c}"/>`; }); }
+      else { const z = (parts.length ? parts.map((p) => [Math.max(0, ocPart(pl(k), sel[0], parts, p)), OC_PART[parts.indexOf(p)]]) : [[v, 'var(--s1)']]).filter(([n]) => n > 0), sc = v / C.sum(z, ([n]) => n); let a0 = 0; const last = z.map(([n]) => y(0) - y(n * sc) > 3).lastIndexOf(true); z.forEach(([n, c], j) => { const y1 = y(a0 + n * sc), h = y(a0) - y1 - (j ? 1.5 : 0); a0 += n * sc; if (h > 0.5 && j <= last) q += j === last ? top4(x, y1, bw, h, c) : `<rect x="${x.toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="${c}"/>`; }); }
       g += `<g class="${at ? (k === at ? '' : 'oc-off') : k === D.now.key ? 'oc-now' : ''}">${q}</g>`;
     });
     else {
@@ -101,7 +95,7 @@
     const v = val(id), diff = one && at && v != null && closed.length ? v - ocMean(id, closed) : null;
     const big = one ? `<div class="oc-v"><div class="sb-v stg-v">${v == null ? '–' : f(v)}</div><div class="oc-w">${at ? `<span>${when}</span>${diff ? `<b>${diff > 0 ? '+' : '−'}${f(Math.abs(diff))}</b><span>vs average</span>` : ''}` : `<i></i><span>${when}</span>`}</div></div>` : `<div class="oc-v"><div class="oc-w"><span>${at ? when : 'Monthly average'}</span></div></div>`;
     const ext = one && !parts.length ? closed.filter((k) => ocVal(k, id) != null) : [], by = (sg) => ext.reduce((m, k) => (sg * (ocVal(k, id) - ocVal(m, id)) > 0 ? k : m), ext[0]);
-    const rows = one && !parts.length ? (ext.length ? [['Highest', by(1)], ['Lowest', by(-1)], ['Latest', ext[ext.length - 1]]] : []).map(([l, k]) => `<button type="button" class="oc-p go${k === at ? ' on' : ''}" data-ot="oc-at" data-v="${k}"><span>${l}</span><em>${ML(k)}</em><b>${show(ocVal(k, id))}</b></button>`) : one ? parts.map((p, j) => { const n = at ? ocPartVal(at, id, parts, p) : (closed.length ? C.sum(closed, (k) => ocPartVal(k, id, parts, p)) / closed.length : null), t = `<i style="background:${OC_PART[j]}"></i><span>${esc(ocName(p))}</span><b>${show(n)}</b>`; return p === 'rest' ? `<div class="oc-p">${t}</div>` : `<button type="button" class="oc-p go" data-ot="oc-only" data-v="${esc(p)}">${t}</button>`; }) : sel.map((x) => `<div class="oc-p cmp"><i style="background:${OC_COL[slots[x]]}"></i><span>${esc(ocName(x))}</span><button type="button" class="oc-x" data-ot="oc-pick" data-v="${esc(x)}" aria-label="Remove ${esc(ocName(x))}">${icon('x', 'sm')}</button><b>${show(val(x))}</b></div>`);
+    const rows = one && !parts.length ? (ext.length ? [['Highest', by(1)], ['Lowest', by(-1)], ['Latest', ext[ext.length - 1]]] : []).map(([l, k]) => `<button type="button" class="oc-p go${k === at ? ' on' : ''}" data-ot="oc-at" data-v="${k}"><span>${l}</span><em>${ML(k)}</em><b>${show(ocVal(k, id))}</b></button>`) : one ? parts.map((p, j) => { const from = at ? pl(at) : book().period(closed, true), n = from && ocPart(from, id, parts, p), t = `<i style="background:${OC_PART[j]}"></i><span>${esc(ocName(p))}</span><b>${show(n)}</b>`; return p === 'rest' ? `<div class="oc-p">${t}</div>` : `<button type="button" class="oc-p go" data-ot="oc-only" data-v="${esc(p)}">${t}</button>`; }) : sel.map((x) => `<div class="oc-p cmp"><i style="background:${OC_COL[slots[x]]}"></i><span>${esc(ocName(x))}</span><button type="button" class="oc-x" data-ot="oc-pick" data-v="${esc(x)}" aria-label="Remove ${esc(ocName(x))}">${icon('x', 'sm')}</button><b>${show(val(x))}</b></div>`);
     return `<section class="card oc">${head}<div class="oc-g">${big}<div class="oc-ch">${ocChart(sel, d)}</div><div class="oc-l">${rows.join('')}</div></div></section>`;
   }
   // forecast chart: wealth stacked by the four groups, the start then year ends; or left over by year

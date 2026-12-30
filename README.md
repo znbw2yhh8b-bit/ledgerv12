@@ -17,8 +17,8 @@ Only `engine.js` calculates money. It takes the saved data, returns results, and
 |---|---|
 | `config.js`, `storage.js` | Where data is kept (this iPad, or Supabase); the only code that touches storage |
 | `core.js` | Dates, categories, built-in shop rules, CSV parsing |
-| `engine.js` | Balances, months, gaps, loans, usual month, forecast |
-| `book.js` | The engine's results for the pages: accounts, one month (`pl`), closing, the forecast run (`fcRun`), goals |
+| `engine.js` | Balances, months, periods, gaps, loans, usual month, budget, forecast |
+| `book.js` | The engine's results for the pages: accounts, one month (`pl`, from the engine), closing, the forecast run (`fcRun`), goals |
 | `app-shell.js` | Saved data in memory, saving, navigation, shared charts |
 | `app-month.js`, `app-overtime.js`, `app-wealth.js`, `app-assume.js`, `app-update.js`, `app-settings.js` | One file a page |
 | `app-entry.js` | The + form |
@@ -84,6 +84,11 @@ create policy "own rows" on public.ledger_kv
 The app then saves every change to Supabase and reloads changes from other devices each time you come back to it. If two devices edit the same thing at once, the last save wins.
 
 **Another backend:** write an object with `init`, `get`, `set`, `list` and `remove` in `storage.js`, and pick it in the `Store` line at the bottom. No page needs to change.
+
+## Version 12.3
+- Over time, Actuals: Left over opens into where it went, account by account, and Metrics opens and closes.
+- The engine works out every month (`figures`) and every group of months (`period`). The table, the chart and the forecast read them; none adds up on its own.
+- Over several months, the saving rate, the price of a day at home and the average tickets are total over total in every column. The Average column used to average the months' percentages.
 
 ## Version 12.2
 - Over time, Actuals: one chart for everything. Tap the title to choose what it shows, a row to open it, a month to read it, and Compare to put up to three lines together. Costs, money in, left over (with and without bonus), saving rate, every category and the habits are all there. The table is the same.

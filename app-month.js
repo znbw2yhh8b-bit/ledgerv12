@@ -65,7 +65,7 @@
     const uB = (id) => (U ? (U.buckets.find((b) => b.id === id) || {}).amt : null); const uC = (c) => (U ? (U.cats.find((x) => x.cat === c) || {}).amt : null);
     const uMoney = U ? U.spendable : null, uCosts = U ? U.costs : null, uLeft = U ? U.spendable - U.costs : null;
     // one-off income (a gift, a sale) is in Money in but not in the saving rate
-    const wf = A.oneoff, rateA = A.rate;
+    const wf = A.oneoff, rateA = A.metrics.rate;
     // 2. steering, current month only
     const steer = isNow ? steerCard(key, A, U) : '';
     // 3. waterfall: money in, one step per bucket, left over
@@ -110,7 +110,7 @@
     const fl = []; const flag = (txt, attrs) => fl.push(`<li><button type="button" class="flag-r" ${attrs}><span class="grow">${esc(txt)}</span>${icon('chevR', 'sm')}</button></li>`);
     const todo = D.txs.filter((t) => t.month === key && t.cat === 'To classify').length; if (todo) flag(`${todo} line${todo > 1 ? 's' : ''} to classify`, `data-act="now-todo" data-m="${key}"`);
     const gone = [...new Set(book().month(key).todo.filter((t) => t.kind === 'file-missing').map((t) => accName(t.account)))]; if (gone.length) fl.push(`<li><a class="flag-r" href="#update"><span class="grow">${esc('Missing bank file: ' + gone.join(', '))}</span>${icon('chevR', 'sm')}</a></li>`);
-    if (A.late.length) flag(`${A.late.length} late line${A.late.length > 1 ? 's' : ''} from ${[...new Set(A.late.map((e) => ML(e.late)))].join(', ')}, ${eurT(Math.abs(C.sum(A.late, (e) => e.amount)))}`, `data-act="flag-q" data-m="${key}" data-q="from closed month"`);
+    const late = book().month(key).late; if (late.length) flag(`${late.length} late line${late.length > 1 ? 's' : ''} from ${[...new Set(late.map((e) => ML(e.late)))].join(', ')}, ${eurT(Math.abs(C.sum(late, (e) => e.amount)))}`, `data-act="flag-q" data-m="${key}" data-q="from closed month"`);
     const flags = fl.length ? `<section class="card" id="flags"><div class="card-h"><h2>To look at</h2></div><ul class="flags">${fl.join('')}</ul></section>` : '';
     const lock = isClosed(key) ? `<div class="lockbar"><span class="sm muted">${icon('check', 'sm')} Closed. Late lines count in the current month.</span><button type="button" class="btn-ghost" data-act="reopen" data-v="${key}">Reopen</button></div>` : '';
     return `<div class="mbar" id="mbar"><div class="mbar-in" role="group" aria-label="Cycle">${periodBarHtml(key)}</div></div>${lock}${steer || bridge}<div class="m-grid"><div class="m-main">${statement}</div><div class="m-side">${metrics}</div></div>${flags}${isNow ? bridge : ''}${daily}${sheetHtml()}${moveHtml()}`;

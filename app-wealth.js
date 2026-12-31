@@ -16,11 +16,12 @@
     return `<div class="sheet-bg" data-act="mv-close"></div><section class="sheet" role="dialog" aria-modal="true" aria-label="Moved to ${esc(a.name)}"><div class="card-h"><h2>Moved to ${esc(a.name)}</h2><button type="button" class="btn-ghost" data-act="mv-close">Cancel</button></div>
       <form id="mv-form" class="eform" autocomplete="off"><div class="er-list">${row('Left your account', `<span class="num">${money(null, Math.abs(t.amt))}</span>`)}${row('Of which bank fee, €', `<input id="mv-fee" class="num" inputmode="decimal" placeholder="0" value="${esc(x.fee || '')}" aria-label="Bank fee in euros">`)}${isUsd(a) ? row('Arrived, $', `<input id="mv-in" class="num" inputmode="decimal" value="${esc(x.amountIn || '')}" aria-label="Amount that arrived, in dollars" required>`) : ''}</div><button class="btn q-go" type="submit">Save</button></form></section>`;
   }
-  // the choices on a line in Transactions: money moved to an account you update by typing
-  function moveOptions(t) { const l = byType().filter((a) => !hasFile(a.id)), to = (S.corrections[t.id] || {}).other; return l.length ? `<optgroup label="Moved to">${l.map((a) => `<option value="to:${a.id}" ${to === a.id ? 'selected' : ''}>→ ${esc(a.name)}</option>`).join('')}</optgroup>` : ''; }
+  // the choices on a line in Transactions: the other account of a transfer. A current account with its own bank file is found by itself, so it shows only where it is the answer
+  const moveList = (t) => byType().filter((a) => a.id !== t.acct && (a.type !== 'cash' || !hasFile(a.id) || (t.kind === 'transfer' && a.id === t.other)));
+  const moveOptions = (t) => { const l = moveList(t); return l.length ? `<optgroup label="Transfer ${t.amt < 0 ? 'to' : 'from'}">${l.map((a) => `<option value="to:${a.id}" ${t.kind === 'transfer' && t.other === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</optgroup>` : ''; };
   function applyMove(id, to, x) {
     const a = acc(to), t = D.txs.find((y) => y.id === id); if (a.since && t.date < a.since) { if (S.balances.some((b) => b.account === to && b.date < a.since)) return toast(`${a.name} starts on ${fmtDate(a.since)}, after this line`); a.since = t.date; }
-    const undo = setLine(id, { category: null, other: to, amountIn: null, fee: null, ...x }); toast(`Moved to ${a.name}`, undo);
+    const undo = setLine(id, { category: null, other: to, amountIn: null, fee: null, ...x }); toast(t.amt < 0 ? `Moved to ${a.name}` : `Comes from ${a.name}`, undo);
   }
   document.addEventListener('submit', (ev) => {
     if (!ev.target || ev.target.id !== 'mv-form') return; ev.preventDefault(); ev.stopImmediatePropagation(); const mv = ui.mv, t = mvLine(mv.id); const fee = num((document.getElementById('mv-fee') || {}).value) || 0, el = document.getElementById('mv-in'), inn = el ? num(el.value) : null;

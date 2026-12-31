@@ -38,6 +38,8 @@
   // ---------- lines and months ----------
   // income typed straight into savings or an investment is kept apart in the lists; the month counts it
   const bookLines = (all) => book().lines.filter((t) => all || !t.direct);
+  // what a line is called: the other account of a transfer, or the shop or person
+  const lineName = (t) => (t.kind === 'transfer' && t.other && t.other !== t.acct ? `${t.amt < 0 ? 'To' : 'From'} ${accName(t.other)}` : t.desc ? C.titleCase(C.merchant(t)) : t.kind === 'transfer' ? 'Transfer' : t.cat);
   const usualOf = (k) => book().usual(k), dayInfo = (k) => book().daily(k);
   // the figures of one month: money in, costs by group and category, left over, where it went, and the metrics
   const pl = (k) => book().period([k]);

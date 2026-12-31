@@ -88,6 +88,10 @@ The app then saves every change to Supabase and reloads changes from other devic
 
 **Another backend:** write an object with `init`, `get`, `set`, `list` and `remove` in `storage.js`, and pick it in the `Store` line at the bottom. No page needs to change.
 
+## Version 12.6
+- A transfer is named after its other account ("To LDDS"), everywhere. In Transactions you choose the account itself; savings and investment accounts are all in the list.
+- Your choice wins over the account number the bank wrote. The line then says what the bank says. Closed months keep what they had.
+
 ## Version 12.5
 - Reconcile moved from Wealth to Update, between the bank files and closing the month: one row an account, which opens to its lines.
 - It starts from the last closed month. Closing a month now saves every balance, and a typed balance only checks: one typed too early or wrong no longer leaves a difference behind.

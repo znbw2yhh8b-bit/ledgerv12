@@ -36,12 +36,10 @@
     Object.entries(closed).forEach(([k, m]) => { const L = Object.entries(m.lines || {}); const free = bank.filter((t) => monthOf(t.date) === k && !(t.id in (m.lines || {}))); L.forEach(([id, x]) => { if (here.has(id)) { known.set(id, x); return; } const i = free.findIndex((t) => t.account === x.a && same(t.amount, x.v) && days(t.date, x.d) <= 4); if (i >= 0) known.set(free.splice(i, 1)[0].id, x); }); });
     const rules = (facts.rules || []);
     const categoryOf = (t, fx) => (known.get(t.id) || {}).c || fx.category || t.category || C.categorise({ id: t.id, desc: t.text || '', det: t.details, amt: t.amount }, rules, { bonusAbove: set.bonusAbove, main: byId.get(t.account).main });
-    // the other account of a line: your choice first, then the account number written on it, then the category that belongs to an account
-    const otherOf = (t, fx, cat) => {
-      if (fx.other) return fx.other;
-      if (C.catGroup(cat) === 'own' || C.catGroup(cat) === 'save') { const x = `${t.text} ${(t.details || []).join(' ')}`; const n = accounts.find((a) => a.id !== t.account && a.number && new RegExp(`CPT\\s*\\d*${a.number}\\b`).test(x)); if (n) return n.id; }
-      const c = accounts.find((a) => a.id !== t.account && (a.categories || []).includes(cat)); return c ? c.id : null;
-    };
+    // the other account of a line: your choice first (an account, or the category that belongs to one), then the account number written on it, then the category
+    const numberOn = (t) => { const x = `${t.text} ${(t.details || []).join(' ')}`; return (accounts.find((a) => a.id !== t.account && a.number && new RegExp(`CPT\\s*\\d*${a.number}\\b`).test(x)) || {}).id || null; };
+    const holder = (cat, t) => (accounts.find((a) => a.id !== t.account && (a.categories || []).includes(cat)) || {}).id || null;
+    const otherOf = (t, fx, cat) => fx.other || (!known.has(t.id) && fx.category && holder(fx.category, t)) || (['own', 'save'].includes(C.catGroup(cat)) && numberOn(t)) || holder(cat, t);
     const L = bank.map((t) => { const k0 = known.get(t.id); const fx = { ...(fix[t.id] || {}), ...(k0 ? { split: k0.split } : {}) }; const cat = categoryOf(t, fx); const other = otherOf(t, fx, cat); return { t, fx, cat, other, own: !!other || ['own', 'save'].includes(C.catGroup(cat)), pair: null, amt: t.amount }; });
     // a bonus is paid in one line with the salary: the salary of the nearest month without a bonus is taken out of it, and shows on the line
     const paid = (k, c) => sum(L.filter((x) => x.cat === c && monthOf(x.t.date) === k), (x) => x.amt); const payK = [...new Set(L.filter((x) => x.cat === 'Salary' || x.cat === 'Bonus').map((x) => monthOf(x.t.date)))].sort();
@@ -193,7 +191,10 @@
     }
     // ---------- 7. a month against your usual one ----------
     // lines in the shape core.js reads: one per entry, in euros
-    const lines = entries.map((e) => { const move = e.kind === 'transfer' || e.kind === 'inside'; const cat = move && !['own', 'save'].includes(C.catGroup(e.category)) ? 'Between my accounts' : e.category; return { id: e.id, date: e.date, month: e.month, late: e.late, amt: r2(e.amount), cat, group: C.catGroup(cat), desc: e.text, det: e.details, acct: e.account, other: e.other, kind: e.kind, part: e.part, oneoff: e.oneoff, typed: e.source === 'typed', direct: e.source === 'typed' && e.kind === 'income' && !!e.account && byId.get(e.account).type !== 'cash' }; }).sort((a, b) => a.date.localeCompare(b.date) || b.amt - a.amt);
+    // a transfer is named after the account it goes to or comes from, never after another one; bank = the account whose number the bank wrote, when you chose differently
+    const nameOf = (e) => { const g = C.catGroup(e.category); if (g === 'save' && e.other && ![e.account, e.other].includes(holder(e.category, {}))) return [e.other, e.account].flatMap((id) => (byId.get(id) || {}).categories || []).find((c) => C.catGroup(c) === 'save') || 'Between my accounts'; return ['own', 'save'].includes(g) ? e.category : 'Between my accounts'; };
+    const chosen = (e) => { const x = fix[e.id], t = x && (x.category || x.other) && here.get(e.id), n = t && t.source === 'file' && numberOn(t); return n && n !== e.other ? n : null; };
+    const lines = entries.map((e) => { const move = e.kind === 'transfer' || e.kind === 'inside'; const cat = move ? nameOf(e) : e.category; return { id: e.id, date: e.date, month: e.month, late: e.late, amt: r2(e.amount), cat, group: C.catGroup(cat), desc: e.text, det: e.details, acct: e.account, other: e.other, kind: e.kind, part: e.part, oneoff: e.oneoff, typed: e.source === 'typed', bank: chosen(e), direct: e.source === 'typed' && e.kind === 'income' && !!e.account && byId.get(e.account).type !== 'cash' }; }).sort((a, b) => a.date.localeCompare(b.date) || b.amt - a.amt);
     const linesOf = (k) => lines.filter((t) => t.month === k); const main = accounts.find((a) => a.main) || accounts.find((a) => a.source === 'file'); const mainTo = main ? (files.get(main.id) || []).map((f) => f.to).sort().pop() : null;
     // a month is complete when it has ended and the main account's file reaches its end
     const complete = keys.filter((k) => k < now && C.covers(mainTo, range(k).to)); const first = set.firstMonth || complete[0]; const usualN = set.usualMonths || 6; const memo = (f) => { const m = new Map(); return (k) => { if (!m.has(k)) m.set(k, f(k)); return m.get(k); }; };

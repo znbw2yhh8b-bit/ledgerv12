@@ -160,7 +160,7 @@
     if (ui.src && !srcs.includes(ui.src)) srcs.push(ui.src);
     if (ui.src) list = list.filter((t) => srcOf(t) === ui.src);
     if (ui.dir === 'out') list = list.filter((t) => t.amt < 0); else if (ui.dir === 'in') list = list.filter((t) => t.amt > 0);
-    if (ui.q) list = list.filter((t) => qMatch(ui.q, [t.desc, C.merchant(t), (t.det || []).join(' '), t.cat, SRC_L[srcOf(t)] || t.acct, t.late ? 'from closed month' : '', fmtDate(t.date)], t.amt));
+    if (ui.q) list = list.filter((t) => qMatch(ui.q, [t.desc, C.merchant(t), lineName(t), (t.det || []).join(' '), t.cat, SRC_L[srcOf(t)] || t.acct, t.late ? 'from closed month' : '', fmtDate(t.date)], t.amt));
     list = list.slice().sort((a, b) => b.date.localeCompare(a.date) || a.amt - b.amt);
     const todoN = bookLines(true).filter((t) => (allM || t.month === ui.month) && t.cat === 'To classify').length;
     // long lists are shown in pages so the iPad stays quick
@@ -185,18 +185,18 @@
   }
   // categories grouped by the bucket they count in
   function catOptions(sel, t) {
-    const by = {}; C.CATS.forEach(([c]) => { const b = catBucket(c); (by[b] = by[b] || []).push(c); });
+    const by = {}; const listed = new Set(moveList(t).flatMap((a) => a.categories || [])); C.CATS.forEach(([c]) => { if (listed.has(c) && c !== sel) return; const b = catBucket(c); (by[b] = by[b] || []).push(c); });
     return moveOptions(t) + CAT_GROUPS.filter(([b]) => by[b]).map(([b, l]) => `<optgroup label="${esc(l)}">${by[b].map((c) => `<option ${c === sel ? 'selected' : ''}>${esc(c)}</option>`).join('')}</optgroup>`).join('');
   }
   function txRow(t) {
-    const man = (S.corrections[t.id] || {}).category, moved = (S.corrections[t.id] || {}).other, locked = isClosed(t.month) && !t.late, main = acc(t.acct).main;
-    const title = t.desc ? C.titleCase(C.merchant(t)) : t.kind === 'transfer' ? 'Transfer' : t.cat; const bits = [t.desc && t.desc.toLowerCase() !== title.toLowerCase() ? esc(t.desc) : '', t.other && t.kind === 'transfer' ? `${esc(accName(t.amt < 0 ? t.acct : t.other))} → ${esc(accName(t.amt < 0 ? t.other : t.acct))}` : main ? '' : esc(accName(t.acct)), t.note ? 'of which ' + esc(t.note) : ''].filter(Boolean);
+    const fx = S.corrections[t.id] || {}, man = fx.category || fx.other, to = t.kind === 'transfer' && t.other && t.other !== t.acct, locked = isClosed(t.month) && !t.late, main = acc(t.acct).main;
+    const title = lineName(t); const bits = [t.desc && t.desc.toLowerCase() !== title.toLowerCase() ? esc(t.desc) : '', t.other && t.kind === 'transfer' ? `${esc(accName(t.amt < 0 ? t.acct : t.other))} → ${esc(accName(t.amt < 0 ? t.other : t.acct))}` : main ? '' : esc(accName(t.acct)), t.note ? 'of which ' + esc(t.note) : ''].filter(Boolean);
     const tag = (c, x) => ` <span class="tag ${c}">${x}</span>`;
     const mine = t.typed && !locked ? `<button class="btn-x edit" data-act="entry-edit" data-v="${t.id}" aria-label="Edit this entry">${icon('edit', 'sm')}</button><button class="btn-x ${ui.armed === t.id ? 'armed' : ''}" data-act="entry-del" data-v="${t.id}" aria-label="Delete this entry">${ui.armed === t.id ? 'Delete' : icon('x', 'sm')}</button>` : '';
     const flagB = canFlag(t) && !locked ? `<button class="btn-x flag ${t.oneoff ? 'on-flag' : ''}" data-act="oneoff" data-v="${t.id}" aria-pressed="${!!t.oneoff}" aria-label="${t.oneoff ? 'One-off: tap to count it normally' : 'Mark as one-off'}">${icon('flag', 'sm')}</button>` : '<span class="flag-sp"></span>';
-    const cat = locked || t.typed ? `<span class="sm muted tx-c">${esc(t.kind === 'transfer' ? 'Transfer' : t.cat || '')}</span>` : `<select class="sel-cat ${man ? 'man' : ''}" data-tx="${t.id}" aria-label="Category">${catOptions(moved ? '' : t.cat, t)}</select>`;
+    const cat = locked || t.typed ? `<span class="sm muted tx-c">${esc(t.kind === 'transfer' ? 'Transfer' : t.cat || '')}</span>` : `<select class="sel-cat ${man ? 'man' : ''}" data-tx="${t.id}" aria-label="Category">${catOptions(to ? '' : t.cat, t)}</select>`;
     return `<li class="txr ${t.cat === 'To classify' ? 'todo' : ''}"><div class="tx-d">${fmtDate(t.date)}</div>
-      <div class="tx-m"><div class="tx-n">${esc(title)}${t.oneoff ? tag('tag-a', 'one-off') : ''}${t.typed ? tag('tag-m', 'Added') : ''}${t.late ? tag('tag-a', `from ${esc(ML(t.late))}`) : ''}</div>${bits.length ? `<div class="tx-s">${bits.join(' · ')}</div>` : ''}</div>
+      <div class="tx-m"><div class="tx-n">${esc(title)}${t.oneoff ? tag('tag-a', 'one-off') : ''}${t.typed ? tag('tag-m', 'Added') : ''}${t.late ? tag('tag-a', `from ${esc(ML(t.late))}`) : ''}${t.bank ? tag('tag-a', `Bank says ${esc(accName(t.bank))}`) : ''}</div>${bits.length ? `<div class="tx-s">${bits.join(' · ')}</div>` : ''}</div>
       ${cat}<div class="tx-a num ${t.amt > 0 ? 'pos' : ''}">${eurL(t.amt, 2)}</div><div class="tx-x">${mine}${flagB}</div></li>`;
   }
   function ruleOfferHtml() { const o = ui.ruleOffer; return `<div class="offer">${icon('tag', 'sm')}<span>Also file the other ${o.n} line${o.n > 1 ? 's' : ''} containing “${esc(o.kw)}” under ${esc(o.cat)}, now and in future statements?</span><button class="btn-sm" data-act="rule-yes">Make it a rule</button><button class="btn-ghost" data-act="rule-no">No</button></div>`; }

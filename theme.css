@@ -27,9 +27,9 @@
   --scrim: rgba(11, 18, 32, 0.45);
   /* navigation: the same dark frame in light and dark, so the app keeps one identity */
   --nav-bg: var(--navy-900); --nav-ink: var(--slate-300); --nav-ink-on: var(--white); --nav-hover: var(--navy-800); --nav-on: var(--navy-700); --nav-mark: var(--blue-400); --nav-warn: var(--amber-400); --nav-good: var(--green-400); --nav-bad: var(--red-400);
-  /* data: ordered ramps. s = series, t = liquidity tiers (most to least available) */
+  /* data: ordered ramps. s = series, t2 = the step between s5 and s2 */
   --s1: var(--blue-700); --s2: var(--blue-300); --s3: var(--slate-500); --s4: var(--slate-300); --s5: var(--blue-800);
-  --t0: var(--blue-800); --t1: var(--blue-700); --t2: var(--blue-500); --t3: var(--blue-300); --t4: var(--slate-300);
+  --t2: var(--blue-500);
   --grid: var(--slate-200); --axis: var(--slate-300); --chart-cost: var(--slate-400);
   --n1: var(--slate-500); --n2: var(--slate-400); --n3: var(--slate-300); /* neutral ramp: costs that come and go */
 
@@ -80,7 +80,7 @@
     --scrim: rgba(0, 0, 0, 0.6);
     --nav-bg: var(--navy-900);
     --s1: var(--blue-400); --s2: var(--blue-700); --s3: var(--slate-400); --s4: var(--navy-700); --s5: var(--blue-300);
-    --t0: var(--blue-300); --t1: var(--blue-400); --t2: var(--blue-500); --t3: var(--blue-700); --t4: var(--navy-700);
+    --t2: var(--blue-500);
     --grid: var(--navy-800); --axis: var(--navy-700); --chart-cost: var(--slate-500);
     --n1: var(--slate-200); --n2: var(--slate-400); --n3: var(--slate-600);
     --sh-card: none; --sh-pop: 0 12px 32px rgba(0, 0, 0, 0.6);

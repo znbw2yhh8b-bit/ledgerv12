@@ -151,23 +151,6 @@
     return t.desc.replace(/^CARTE X\d{4}\s+(TRANSF\s+)?\d\d\/\d\d\s+/, '').replace(/^PRELEVEMENT EUROPEEN \d+\s*/, '').replace(/^\d{6}\s+/, '').trim();
   };
 
-  // ---------- recurring payments ----------
-  function detectRecurring(txs, lastKey, nMonths) {
-    const keys = []; for (let i = nMonths - 1; i >= 0; i--) keys.push(addMonths(lastKey, -i));
-    const by = {};
-    for (const t of txs) {
-      if (!keys.includes(t.month) || t.amt >= 0) continue;
-      if (!/PRELEVEMENT|VIR PERM|COTISATION/.test(t.desc) && !['Subscriptions'].includes(t.cat)) continue;
-      const k = merchant(t).toUpperCase().replace(/\s+/g, ' ').slice(0, 40) + (/MOTIF:\s*(\S+)/.exec((t.det || []).join(' ')) || ['', ''])[1];
-      (by[k] = by[k] || []).push(t);
-    }
-    return Object.entries(by).filter(([, l]) => new Set(l.map((t) => t.month)).size >= 2).map(([k, l]) => {
-      l.sort((a, b) => a.date.localeCompare(b.date));
-      const last = l[l.length - 1], prev = l[l.length - 2];
-      return { key: k, name: merchant(last), cat: last.cat, last: -last.amt, prev: -prev.amt, day: +last.date.slice(8), months: new Set(l.map((t) => t.month)).size, lastDate: last.date };
-    }).sort((a, b) => b.last - a.last);
-  }
-
   // ---------- days away and day by day ----------
   const BOOKING = /AIR FRANCE|TRANSAVIA|\bMEA\b|MIDDLE EAST|PEGASUS|TURKISH|RYANAIR|EASYJET|\bKLM\b|LUFTHANSA|VUELING|AJET|ROYAL JORDANIAN|AEGEAN|SKYSCANNER|KAYAK|OPODO|EDREAMS/i;
   // a day is away when a purchase that day is in the Trips group (bookings aside) or in a foreign currency; gaps of up to two days inside a stay are filled
@@ -250,6 +233,6 @@
     return out;
   }
 
-  const Core = { r2, sum, hash, addMonths, MONTHS, monthLabel, fmtDate, dayIdx, dayAdd, median, budgetMonth, monthRange, covers, CATS, BUCKET6, BUCKET6_OF, setCats, catGroup, bucket6Of, incomeCats, otherIncomeCats, otherIncome, RULES, categorise, titleCase, suggestKeyword, merchant, detectRecurring, daysAway, flexDays, cumul, medCurve, parseCSV, csvToTx };
+  const Core = { r2, sum, hash, addMonths, MONTHS, monthLabel, fmtDate, dayIdx, dayAdd, median, budgetMonth, monthRange, covers, CATS, BUCKET6, BUCKET6_OF, setCats, catGroup, bucket6Of, incomeCats, otherIncomeCats, otherIncome, RULES, categorise, titleCase, suggestKeyword, merchant, daysAway, flexDays, cumul, medCurve, parseCSV, csvToTx };
   if (typeof module !== 'undefined' && module.exports) module.exports = Core; else root.Core = Core;
 })(typeof window !== 'undefined' ? window : globalThis);

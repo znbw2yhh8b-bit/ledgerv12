@@ -10,6 +10,10 @@
   const GAP = { cash: 'open', savings: 'interest', deposit: 'open', invested: 'gain', locked: 'gain' };
   const days = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5;
   const same = (a, b) => Math.abs(a - b) < CENT;
+  // the same day n months later, or the last day of a shorter month
+  const sameDay = (d, n) => { const m = C.addMonths(d.slice(0, 7), n), last = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5), 0)).getUTCDate(); return `${m}-${String(Math.min(+d.slice(8), last)).padStart(2, '0')}`; };
+  // words of a bank line that do not name anyone
+  const COMMON = new Set('CARTE COMMERCE ELECTRONIQUE IRLANDE IRELAND FRANCE EUROPE TELECOM MOBILE CLIENT CLIENTS PARTICULIERS SUBSCR SUBSCRIPTION SUBSCRIPTIONS PAYMENT PAIEMENT PRELEVEMENT EUROPEEN ECHEANCE FRAIS HORS ACHAT SERVICE SERVICES ASSURANCE ASSURANCES CONTRAT ANNUEL ETATS REMBT FACTURE'.split(' '));
   const group = (list, f) => { const m = new Map(); list.forEach((x) => { const k = f(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }); return m; };
 
   // the saved data as facts: bank lines sit in their file, typed entries on their own
@@ -160,11 +164,19 @@
       const t = (f) => r2(sum(rows, f)); const gapT = (g) => r2(sum(rows.filter((r) => r.gapMeans === g), (r) => r.gap));
       const walk = { start: t((r) => r.start), left, lent: r2(0 - lent), gains: gapT('gain'), interest: gapT('interest'), unexplained: gapT('open'), exchange: t((r) => r.exchange), oneSided, opening: t((r) => r.opening), end: t((r) => r.end) };
       const add = r2(walk.start + walk.left + walk.lent + walk.gains + walk.interest + walk.unexplained + walk.exchange + walk.oneSided + walk.opening);
-      const m = { key, from: R.from, to: R.to, current: key === now, closed: !!closed[key], income, costs, buckets, incomeTotal: inT, costTotal: costT, left, lent, accounts: rows, walk, addsUp: Math.abs(add - walk.end) < 0.05 && rows.every((r) => Math.abs(r.off) < 0.02), late: E.filter((e) => e.late), n: E.length };
+      // balances at its end, the current accounts together too (cash)
+      const ends = { cash: r2(sum(rows.filter((r) => byId.get(r.account).type === 'cash'), (r) => r.end)), ...Object.fromEntries(rows.map((r) => [r.account, r.end])) };
+      const m = { key, ends, from: R.from, to: R.to, current: key === now, closed: !!closed[key], income, costs, buckets, incomeTotal: inT, costTotal: costT, left, lent, accounts: rows, walk, addsUp: Math.abs(add - walk.end) < 0.05 && rows.every((r) => Math.abs(r.off) < 0.02), late: E.filter((e) => e.late), n: E.length };
       m.todo = todo(m, E); m.canClose = !m.closed && !m.current && !m.todo.length; cache.set(key, m); return m;
     }
     // what an account held on the day before it is first followed here
     const openingOf = (a) => { const l = anchors.get(a.id), d = dayAdd(a.since, -1); return l.length ? (l[0].date <= d ? l[0].amount : r2(l[0].amount - moved(a.id, d, l[0].date))) : 0; };
+    // an account since it is first known here: what went in, what it earned, and its return over the last 12 complete months (money paid in counts for half the period)
+    function position(id) {
+      const l = anchors.get(id); if (!l.length) return null; const start = l[0].amount, paid = r2(moved(id, l[0].date, today)), value = balance(id, today).amount, gain = r2(value - start - paid), base = start + paid;
+      const ks = complete.slice(-12), rows = ks.map((k) => month(k).accounts.find((r) => r.account === id)); let last12 = null; if (ks.length === 12 && l[0].date <= range(ks[0]).from) { const b = rows[0].start + sum(rows, (r) => r.flow) / 2; if (b > 0.5) last12 = sum(rows, (r) => r.gap) / b; }
+      return { from: l[0].date, start, paid, value, gain, rate: base > 0.5 ? gain / base : null, last12 };
+    }
     // days no file covers, unless a later confirmed balance ties, which proves nothing is missing
     function missing(a, m) {
       if (a.source !== 'file' || m.current || (a.closed && a.closed < m.from)) return null; const end = m.to < today ? m.to : today; const from = a.since && a.since > m.from ? a.since : m.from; const out = []; const c = !startDay || m.from > startDay ? checks().find((x) => x.account === a.id) : null, tied = c && c.latest && !c.off ? c.latest.date : '';
@@ -237,17 +249,55 @@
         habits: { homeSum: d.homeSum, homeDays: d.homeDays, awayDays: d.awayDays, awaySum: d.awaySum, groceryTrips: n.groceries.n, groceryTotal: n.groceries.total, eatingTimes: n.eating.n, eatingTotal: n.eating.total } };
     });
     // months together: their total, or a month on average. A rate, a price a day or an average ticket is always total over total, never an average of averages. Saving rate: one-off income aside
+    // months of usual costs the savings accounts could pay, at the end of the last month
+    const cushion = (k) => { const U = usual(k); return U && U.costs > 0 ? sum(accounts.filter((a) => a.type === 'savings'), (a) => month(k).ends[a.id] || 0) / U.costs : null; };
     const periods = new Map(); const period = (ks, avg) => {
       const id = ks.join() + (avg ? ' avg' : ''); if (periods.has(id)) return periods.get(id); if (!ks.length) return null; const ms = ks.map(figures), n = avg ? ks.length : 1, add = (g) => { const o = {}; ms.forEach((m) => Object.entries(m[g]).forEach(([f, v]) => { o[f] = (o[f] || 0) + v; })); Object.keys(o).forEach((f) => { o[f] = r2(o[f] / n); }); return o; };
       const p = { ...add('one'), ...Object.fromEntries(['in', 'inCats', 'cost', 'cats', 'directBy', 'assets'].map((g) => [g, add(g)])) }, t = (f) => sum(ms, f), h = (f) => t((m) => m.habits[f]), per = (a, b) => (h(b) > 0 ? h(a) / h(b) : null); const base = t((m) => m.in.total - m.one.oneoff);
-      p.metrics = { rate: base > 0 ? t((m) => m.one.left - m.one.oneoff) / base : 0, perHome: per('homeSum', 'homeDays'), awayDays: h('awayDays') / n, awaySum: h('awaySum') / n, groceryTrips: h('groceryTrips') / n, groceryAvg: per('groceryTotal', 'groceryTrips'), eatingTimes: h('eatingTimes') / n, eatingAvg: per('eatingTotal', 'eatingTimes') };
+      p.metrics = { rate: base > 0 ? t((m) => m.one.left - m.one.oneoff) / base : 0, cushion: cushion(ks[ks.length - 1]), perHome: per('homeSum', 'homeDays'), awayDays: h('awayDays') / n, awaySum: h('awaySum') / n, groceryTrips: h('groceryTrips') / n, groceryAvg: per('groceryTotal', 'groceryTrips'), eatingTimes: h('eatingTimes') / n, eatingAvg: per('eatingTotal', 'eatingTimes') };
       periods.set(id, p); return p;
     };
+    // ---------- 9. regular payments ----------
+    // direct debits, bank fees, subscriptions and fixed bills of the last 12 months. A payee is the same when its names share a word, so a new label at the bank does not start a new payment. One payee can hold several (three phone lines): each follows its own amount, month after month
+    const regularAll = () => {
+      const lastKey = keys[keys.length - 1]; if (!lastKey) return []; const from = C.addMonths(lastKey, -11), payees = [];
+      const wordsOf = (t) => { const n = C.merchant(t).toUpperCase(), w = [...new Set(n.split(/[^A-Z]+/).filter((x) => x.length >= 5 && !COMMON.has(x)))]; return w.length ? w : [n]; };
+      const isBill = (t) => t.kind === 'cost' && t.amt < 0 && t.month >= from && !['tax', 'family'].includes(bucket(t.cat)) && (/PRELEVEMENT|VIR PERM|COTISATION/.test(t.desc) || C.catGroup(t.cat) === 'fixed');
+      lines.filter(isBill).sort((a, b) => a.date.localeCompare(b.date)).forEach((t) => {
+        const w = wordsOf(t), hit = payees.filter((p) => p.cat === t.cat && w.some((x) => p.words.has(x))), p = hit[0] || { cat: t.cat, words: new Set(), list: [] }; if (!hit.length) payees.push(p);
+        hit.slice(1).forEach((q) => { q.words.forEach((x) => p.words.add(x)); p.list.push(...q.list); payees.splice(payees.indexOf(q), 1); }); w.forEach((x) => p.words.add(x)); p.list.push(t); });
+      return payees.flatMap((p) => {
+        let runs = []; const end = (r) => r[r.length - 1];
+        p.list.sort((a, b) => a.date.localeCompare(b.date)).forEach((t) => { const gap = (r) => Math.abs(end(r).amt - t.amt), near = runs.filter((r) => { const g = days(end(r).date, t.date); return g >= 20 && (g <= 45 || g >= 330) && gap(r) <= Math.max(3, Math.abs(end(r).amt) * 0.35); }).sort((a, b) => gap(a) - gap(b))[0]; if (near) near.push(t); else runs.push([t]); });
+        // a new price: one amount stops and another takes over a month later. A single line far from the old price is something else
+        const follows = (a, b) => { const g = b[0].date > end(a).date ? days(end(a).date, b[0].date) : 0, q = b[0].amt / end(a).amt; return a !== b && g >= 20 && g <= 45 && (b.length > 1 || (q >= 0.5 && q <= 2)); };
+        for (;;) { const a = runs.find((x) => runs.some((y) => follows(x, y))); if (!a) break; const b = runs.find((y) => follows(a, y)); a.push(...b); runs = runs.filter((x) => x !== b); }
+        return runs.filter((r) => r.length > 2 || (r.length === 2 && Math.abs(r[0].amt - r[1].amt) <= Math.max(1, Math.abs(r[1].amt) * 0.1)));
+      }).map((l) => {
+        const z = l[l.length - 1], every = days(l[l.length - 2].date, z.date) > 180 ? 'year' : 'month', step = every === 'year' ? 12 : 1, amt = r2(-z.amt); let n = 1; while (sameDay(z.date, n * step) < today) n++;
+        return { name: l.slice(-4).map(C.merchant).sort((a, b) => a.length - b.length)[0], cat: z.cat, amt, prev: r2(-l[l.length - 2].amt), every, yearly: r2(amt * 12 / step), next: sameDay(z.date, n * step), last: z, lines: l, active: days(z.date, today) <= (every === 'year' ? 400 : 45) };
+      }).sort((a, b) => b.yearly - a.yearly);
+    };
+    let regularC = null; const regular = () => regularC || (regularC = regularAll());
+    // the bills of Home and bills still to come in a month: each regular payment of the last complete month, on its day, unless a line of this month pays it. late = its day has passed on the main file. rest = what a usual month of bills has beyond them
+    const bills = memo((k) => {
+      const before = complete.filter((x) => x < k).pop(), R = range(k), got = new Set(), U = usual(k), home = U ? U.buckets.find((b) => b.id === 'home').amt : 0; const on = (d) => { const x = [R.from.slice(0, 7), R.to.slice(0, 7)].map((ym) => sameDay(ym + '-' + d.slice(8), 0)); return x[0] >= R.from ? x[0] : x[1]; };
+      const items = regular().filter((x) => x.every === 'month' && bucket(x.cat) === 'home').flatMap((x) => { x.lines.filter((t) => t.month === k).forEach((t) => got.add(t.id)); const t = x.lines.filter((y) => y.month === before).pop(); return !t || x.lines.some((y) => y.month === k) ? [] : [{ name: x.name, cat: x.cat, amt: r2(-t.amt), date: on(t.date), late: !!mainTo && on(t.date) <= mainTo }]; }).filter((x) => x.date >= today || x.late).sort((a, b) => a.date.localeCompare(b.date) || b.amt - a.amt);
+      const due = r2(sum(items, (x) => x.amt)), total = r2(Math.max(due, home - month(k).buckets.find((b) => b.id === 'home').total, 0)); return { items, total, rest: r2(total - due) };
+    });
+    // the lowest the current accounts with a bank file get before the next pay: the bills on their day, the budget left day by day, and no transfer. A pay whose day has passed since the last file counts as received
+    const lowestCash = memo((k) => {
+      const pays = lines.filter((t) => t.cat === 'Salary').map((t) => t.date).sort().slice(-6), S = steering(k), U = usual(k); if (!pays.length || S.budget == null) return null;
+      const payDay = Math.round(C.median(pays.map((d) => +d.slice(8)))), on = (n) => sameDay(`${pays[pays.length - 1].slice(0, 7)}-${String(payDay).padStart(2, '0')}`, n); let n = 1, v = sum(accounts.filter((a) => a.type === 'cash' && a.source === 'file'), (a) => value(a.id, today));
+      if (on(1) <= today) { if (U) v += U.pay; while (on(n) <= today) n++; }
+      const B = bills(k), end = range(k).to, out = B.items.map((x) => ({ date: x.date > today ? x.date : today, amt: x.amt })).concat({ date: end, amt: B.rest }); let low = { date: today, amount: r2(v) };
+      for (let d = today; d < on(n); d = dayAdd(d, 1)) { if (d > today) v -= d <= end ? S.perDay || 0 : S.budget / S.n; v -= sum(out.filter((x) => x.date === d), (x) => x.amt); if (v < low.amount - CENT) low = { date: d, amount: r2(v) }; } return low;
+    });
     // what to remember when you close a month
     const freeze = (k) => { const o = {}; const put = (id, c, x) => { const t = here.get(id); if (t) o[id] = { c, a: t.account || t.from || t.to, d: t.date, v: t.amount, ...x }; }; const l = entries.filter((e) => e.month === k && e.part !== 'fee'); const parts = group(l.filter((e) => e.part), (e) => e.id);
       l.forEach((e) => { if (e.part) { if (!(e.id in o)) put(e.id, 'Bonus', { split: parts.get(e.id).map((p) => ({ category: p.category, amount: p.amount })) }); } else { put(e.id, e.swap ? 'Between my accounts' : e.category, {}); if (e.swap) put(e.swap, 'Between my accounts', {}); } }); return o; };
     const owed = loans.map((l) => { const x = entries.filter((e) => e.kind === 'loan' && e.category === l.category && e.date > l.asOf); return { id: l.id, name: l.name, category: l.category, base: l.base, asOf: l.asOf, sent: r2(-sum(x.filter((e) => e.amount < 0), (e) => e.amount)), back: r2(sum(x.filter((e) => e.amount > 0), (e) => e.amount)), owed: r2(l.base - sum(x, (e) => e.amount)) }; });
-    return { today, keys, now, accounts, entries, month, balance, value, netWorth, anchors: (id) => anchors.get(id), checks, closing: (k) => Object.fromEntries(accounts.filter((a) => started(a, range(k).to)).map((a) => [a.id, balance(a.id, range(k).to).amount])), posts: (id) => posts.get(id), loans: owed, replaced, notInFile, problems, rate, range, lines, complete, mainTo, first, away, usual, daily, counts, usualCounts, figures, period, free: (k) => free(k).total, budget, steering, freeze };
+    return { today, keys, now, accounts, entries, month, balance, value, netWorth, position, anchors: (id) => anchors.get(id), checks, closing: (k) => Object.fromEntries(accounts.filter((a) => started(a, range(k).to)).map((a) => [a.id, balance(a.id, range(k).to).amount])), posts: (id) => posts.get(id), loans: owed, replaced, notInFile, problems, rate, range, lines, complete, mainTo, first, away, usual, daily, counts, usualCounts, figures, period, free: (k) => free(k).total, budget, steering, regular, bills, lowestCash, freeze };
   }
 
   // ---------- the forecast: one expected path, a year at a time ----------
@@ -262,8 +312,8 @@
     const lines = plan.income.concat(plan.costs).filter((l) => l.on !== false && +l.amount), y1 = o.firstYear, part = o.part || 0; const early = lines.length && !lines.some((l) => !l.from || yearOf(l.from) <= y1 - 1);
     const P = part > 0.005 ? [{ year: y1 - 1, f: part, use: early ? y1 : y1 - 1 }] : []; for (let i = 0; i < (o.years || 5); i++) P.push({ year: y1 + i, f: 1, use: y1 + i });
     return P.map(({ year, f, use }, i) => {
-      const start = { ...b }, into = zero(), direct = zero(), income = {}, costs = {}, placed = {}; const put = (k, v) => { b[k] += v; into[k] += v; paid[k] += v; }; const R = i === 0 && f < 1 && o.rest ? o.rest : {};
-      plan.income.forEach((l) => { const v = R.income && l.id in R.income ? R.income[l.id] : lineAt(l, use) * f; if (!v) return; const n = l.name || 'Income'; income[n] = (income[n] || 0) + v; if (l.account && row(l.account) !== CASH) direct[l.account] += v; });
+      const start = { ...b }, into = zero(), direct = zero(), income = {}, lines = {}, costs = {}, placed = {}; const put = (k, v) => { b[k] += v; into[k] += v; paid[k] += v; }; const R = i === 0 && f < 1 && o.rest ? o.rest : {};
+      plan.income.forEach((l) => { const v = R.income && l.id in R.income ? R.income[l.id] : lineAt(l, use) * f; if (!v) return; const n = l.name || 'Income'; income[n] = (income[n] || 0) + v; lines[l.id] = v; if (l.account && row(l.account) !== CASH) direct[l.account] += v; });
       plan.costs.forEach((l) => { if (!(R.costs && l.bucket in R.costs)) costs[l.bucket] = (costs[l.bucket] || 0) + lineAt(l, use) * f; }); Object.assign(costs, R.costs || {});
       const left = tot(income) - tot(costs); let free = left; keys.forEach((k) => { if (direct[k]) { put(k, direct[k]); free -= direct[k]; } }); let short = 0;
       plan.order.filter((r) => r.on !== false && !(r.from && use < yearOf(r.from)) && !(r.to && use > yearOf(r.to))).forEach((r) => {
@@ -276,9 +326,18 @@
       // a shortfall is taken from cash, then savings, then investments you can sell
       if (free >= 0) put(CASH, free); else { [CASH, ...o.accounts.filter((a) => a.type === 'savings').map((a) => a.id), ...o.accounts.filter((a) => a.type === 'invested').sort((x, y) => (x.limit ? 1 : 0) - (y.limit ? 1 : 0)).map((a) => a.id)].forEach((k) => { const t = Math.min(-free, Math.max(0, b[k])); if (t > 0) { put(k, -t); free += t; } }); if (free < 0) put(CASH, free); }
       const gain = zero(); keys.forEach((k) => { if (k === CASH) return; const r = Math.pow(1 + (+A.get(k).return || 0), f) - 1; gain[k] = start[k] * r + into[k] * r / 2; b[k] += gain[k]; });
-      return { year, part: f, income, incomeTotal: tot(income), costs, costTotal: tot(costs), left, into, placed, short, gain, start, startTotal: tot(start), end: { ...b }, endTotal: tot(b) };
+      return { year, part: f, income, lines, incomeTotal: tot(income), costs, costTotal: tot(costs), left, into, placed, short, gain, start, startTotal: tot(start), end: { ...b }, endTotal: tot(b) };
     });
   }
-  const Engine = { facts, build, forecast, lineAt, GAP };
+  // real money in on the lines of the plan: pay and bonus on theirs, money paid straight into an account on the line that goes there
+  function incomeLines(p, lines) {
+    const o = { pay: p.in.spendable, bonus: p.in.bonus }; Object.entries(p.directBy).forEach(([a, v]) => { const l = lines.find((x) => x.account === a), k = l ? l.id : 'into:' + a; o[k] = (o[k] || 0) + v; }); return o;
+  }
+  // a year in the shape of a period, so that tables and charts read real and planned years the same way: y = what is planned (or null), p = the months already real (or null)
+  function yearOfPlan(y, p, lines) {
+    const add = (a, b) => { const o = { ...a }; Object.entries(b || {}).forEach(([k, v]) => { o[k] = (o[k] || 0) + v; }); return o; }; const ln = add(y ? y.lines : {}, p ? incomeLines(p, lines) : {}), total = (y ? y.incomeTotal : 0) + (p ? p.in.total : 0);
+    return { lines: ln, in: { pay: ln.pay || 0, bonus: ln.bonus || 0, other: total - (ln.pay || 0) - (ln.bonus || 0), total }, cost: add(y ? { ...y.costs, total: y.costTotal } : {}, p && p.cost), left: (y ? y.left : 0) + (p ? p.left : 0), assets: add(y ? y.into : {}, p && p.assets), lent: p ? p.lent : 0, elsewhere: p ? p.elsewhere : 0 };
+  }
+  const Engine = { facts, build, forecast, lineAt, incomeLines, yearOfPlan, GAP };
   if (typeof module !== 'undefined' && module.exports) module.exports = Engine; else root.Engine = Engine;
 })(typeof window !== 'undefined' ? window : globalThis);

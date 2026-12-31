@@ -50,7 +50,7 @@
     else if (t.classList.contains('sel-cat')) pickCategory(d.tx, t.value);
     else if (d.set) { if (d.set === 'firstMonth') { if (t.value) s.firstMonth = t.value; } else if (v > 0 || (d.set === 'budgetCut' && v === 0)) s[d.set] = d.set === 'usualMonths' ? Math.min(24, Math.round(v)) : d.set === 'budgetCut' ? Math.min(90, v) : v; else delete s[d.set]; done(); }
     else if (d.setcur) { s.currencyCategory = { ...(s.currencyCategory || {}) }; if (t.value) s.currencyCategory[d.setcur] = t.value; else delete s.currencyCategory[d.setcur]; done(); }
-    else if (d.bk6) { s.buckets = { ...(s.buckets || {}) }; const x = (s.categories || []).find((c) => c.name === d.bk6); if (x) x.bucket = t.value; else if (t.value === C.BUCKET6_OF[d.bk6]) delete s.buckets[d.bk6]; else s.buckets[d.bk6] = t.value; done(); }
+    else if (d.bk6) { s.buckets = { ...(s.buckets || {}) }; if (t.value === C.BUCKET6_OF[d.bk6]) delete s.buckets[d.bk6]; else s.buckets[d.bk6] = t.value; done(); }
     else if (d.acc) {
       const a = acc(d.acc), f = d.f; if (f === 'currency') { if (book().posts(a.id).length || Math.abs(book().balance(a.id, D.today).amount) >= 0.005) { toast('Its currency can only change while it is empty'); return render(); } if (t.value === 'USD' && !rateOn()) toast('Type the dollar rate in Update balances'); }
       if (f === 'name' && !t.value.trim()) return render(); if (t.value) a[f] = t.value.trim(); else delete a[f]; done();

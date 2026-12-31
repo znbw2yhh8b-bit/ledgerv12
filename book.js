@@ -10,10 +10,14 @@
   const hasFile = (id) => Object.values(S.files).some((f) => f.account === id);
   const byType = () => TYPES.flatMap(([t]) => S.accounts.filter((a) => a.type === t));
   // the rows of every wealth table: your current accounts together, then each other account; and the four groups they belong to
-  const GRP = [['cur', 'Current accounts', 'var(--s5)', ['cash']], ['sav', 'Savings', 'var(--s1)', ['savings']], ['inv', 'Investments', 'var(--s2)', ['invested']], ['lock', 'Locked', 'var(--s4)', ['locked', 'deposit']]];
+  const GRP = [['cur', 'Current accounts', 'var(--s5)', ['cash']], ['sav', 'Savings', 'var(--t2)', ['savings']], ['inv', 'Investments', 'var(--s2)', ['invested']], ['lock', 'Locked', 'var(--n3)', ['locked', 'deposit']]];
   const grpOf = (a) => GRP.find((g) => g[3].includes(a.type))[0];
   const assetRows = () => [['cash', 'Current accounts', 'cur']].concat(byType().filter((a) => a.type !== 'cash').map((a) => [a.id, a.name, grpOf(a)]));
   const rowOf = (a) => (a.type === 'cash' ? 'cash' : a.id);
+  // balances at the end of a month ('2026-12') or of a forecast year ('y2027'): by account, the current accounts together (cash), and the total
+  const worthOf = (k) => { if (k[0] === 'y') { const y = fcYear(k); return { ...y.end, total: y.endTotal }; } const m = book().month(k); return { ...m.ends, total: m.walk.end }; };
+  // a month is estimated when balances worked back from a later one make up more than 1% of it; a deposit does not move
+  const worthEst = (k) => { if (k[0] === 'y') return false; const m = book().month(k), est = C.sum(m.accounts.filter((r) => r.estimated && acc(r.account).type !== 'deposit'), (r) => Math.abs(r.end)); return est >= 0.5 && est > Math.abs(m.walk.end) / 100; };
   const groupSums = (b) => { const o = {}; assetRows().forEach(([k, , g]) => { o[g] = (o[g] || 0) + (+b[k] || 0); }); return o; };
 
   // ---------- currencies: units of the currency for one euro, from the rates you type and your own transfers ----------
@@ -58,14 +62,15 @@
     if (D.fc) return D.fc; const P = S.plan, B = book(), start = fcStartKey(), part = fcPart(), y0 = fcY1() - 1; const done = part > 0 ? B.complete.filter((k) => fyOf(k) === y0 && k <= start) : [];
     // the rest of the part year: each line's year less what its closed months already show, never below zero, so a bonus already paid is not planned again
     let rest = null; if (done.length) {
-      const act = B.period(done), left = (yr, got) => Math.max(0, yr - got), on = P.income.filter((l) => l.on !== false); rest = { income: {}, costs: {} };
-      on.forEach((l) => { const yr = Engine.lineAt(l, y0), got = l.account ? act.directBy[l.account] || 0 : 0; if (l.id === 'pay') rest.income.pay = left(yr, act.in.spendable); else if (l.id === 'bonus') rest.income.bonus = left(yr, act.in.bonus); else if (got && on.filter((x) => x.account === l.account).length === 1) rest.income[l.id] = left(yr, got); });
+      const act = B.period(done), left = (yr, got) => Math.max(0, yr - got), on = P.income.filter((l) => l.on !== false), real = Engine.incomeLines(act, on); rest = { income: {}, costs: {} };
+      on.forEach((l) => { const yr = Engine.lineAt(l, y0), got = real[l.id] || 0; if (['pay', 'bonus'].includes(l.id) || (got && on.filter((x) => x.account === l.account).length === 1)) rest.income[l.id] = left(yr, got); });
       C.BUCKET6.forEach(([b]) => { const yr = C.sum(P.costs.filter((l) => l.bucket === b), (l) => Engine.lineAt(l, y0)), got = act.cost[b] || 0; if (yr || got) rest.costs[b] = left(yr, got); });
     }
     const from = Object.fromEntries(B.month(start).accounts.map((r) => [r.account, r.end])); let t = 0;
-    const years = Engine.forecast(P, { accounts: B.accounts, start: from, firstYear: fcY1(), part, rest, years: FC_YEARS }).map((y) => { const est = y.part < 1, n = fcPlace(start); t += y.part; return { ...y, code: yearCode(y.year, est ? 'E' : 'F'), sub: est ? `${n}A + ${12 - n}F` : '', done: est ? done : [], real: y.endTotal / Math.pow(1 + (+P.inflation || 0), t) }; });
+    const years = Engine.forecast(P, { accounts: B.accounts, start: from, firstYear: fcY1(), part, rest, years: FC_YEARS }).map((y) => { const est = y.part < 1, n = fcPlace(start); t += y.part; return { ...y, code: yearCode(y.year, est ? 'E' : 'F'), sub: est ? `${n}A + ${12 - n}F` : '', done: est ? done : [], fig: Engine.yearOfPlan(y, est && done.length ? B.period(done) : null, P.income.filter((l) => l.on !== false)), real: y.endTotal / Math.pow(1 + (+P.inflation || 0), t) }; });
     return (D.fc = { startKey: start, part, years, start: years[0].start, startTotal: years[0].startTotal });
   }
+  const fcYear = (k) => fcRun().years.find((y) => 'y' + y.year === k);
   // where each goal stands, and the day it is reached on the expected path (a straight line between year ends)
   function goalStatus() {
     const B = book(), f = fcRun();

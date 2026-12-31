@@ -19,8 +19,8 @@ Only `engine.js` calculates money. It takes the saved data, returns results, and
 | `core.js` | Dates, categories, built-in shop rules, CSV parsing |
 | `engine.js` | Balances, months, periods, gaps, loans, usual month, budget, forecast |
 | `book.js` | The engine's results for the pages: accounts, one month (`pl`, from the engine), closing, the forecast run (`fcRun`), goals |
-| `app-shell.js` | Saved data in memory, saving, navigation, shared charts |
-| `app-month.js`, `app-overtime.js`, `app-wealth.js`, `app-assume.js`, `app-update.js`, `app-settings.js` | One file a page |
+| `app-shell.js` | Saved data in memory, saving, navigation, shared charts: the chart card of Over time, Wealth and Forecast is one component |
+| `app-month.js`, `app-overtime.js`, `app-wealth.js`, `app-forecast.js`, `app-update.js`, `app-settings.js` | One file a page |
 | `app-entry.js` | The + form |
 | `app-files.js` | Bank file readers |
 | `app-data.js` | Export, import, start |
@@ -43,7 +43,7 @@ Storage keys: `ledger` (everything below but the last two), `file/<id>`, `entry/
 - `settings`: monthStart, firstMonth, usualMonths, bonusAbove, budgetCut, parentsLimit, currencyCategory, categories, buckets, away, rates, closed (each closed month with its lines and every balance), lastExport.
 
 ## The formula
-Balance = last confirmed balance + transactions since, for every account. The type only decides what a difference means: open for cash and deposits, interest to confirm for savings, gain or loss for investments.
+Balance = balance at the last closed month + transactions since, for every account; the latest balance, typed or from a statement, then takes over. With no closed month yet, an account starts from its first known balance. The type only decides what a difference means: open for cash and deposits, interest to confirm for savings, gain or loss for investments.
 
 For each month: start + left over - lent + gains + interest + unexplained + exchange + one-sided transfers + opening balances = end. `month(key).addsUp` checks it.
 
@@ -87,6 +87,22 @@ create policy "own rows" on public.ledger_kv
 The app then saves every change to Supabase and reloads changes from other devices each time you come back to it. If two devices edit the same thing at once, the last save wins.
 
 **Another backend:** write an object with `init`, `get`, `set`, `list` and `remove` in `storage.js`, and pick it in the `Store` line at the bottom. No page needs to change.
+
+## Version 12.7
+- Forecast is a page: Result (chart, goals, by year) and Assumptions. It replaces the Assumptions page and the Forecast view of Over time.
+- Five tabs, and Settings behind the gear.
+- One chart card for Over time, Wealth and Forecast. On Wealth it opens from net worth to a group, then to an account, with what was paid in, the gain, the return so far and planned, and the room left. On Forecast the past months stand before the plan, and the plan is shown as a month on average. Faded means not final: the open month, an estimated balance, the plan.
+- Each figure has one place. Wealth is the chart, one table by month (accounts by group, then what changed) and the loan; the list of balances, the returns and the monthly changes were the same figures again. Settings has one card for categories and no balances.
+- Cards of second rank are folded, with their figure in sight (`foldCard`): loan, subscriptions, family and tax.
+- By year starts with the last full fiscal year and the last 12 months. Assumptions show the last 12 months beside each income, cost and return.
+- Wealth shows real months only, account by account. Goals are on Forecast; Family and tax and the subscriptions are on Over time.
+- Month: a line that is empty both this month and in a usual one is left out; what needs a look comes first, Day to day has the full width, Left over opens to where it went, and the metrics are the same lines as on Over time. The chart from money in to left over is gone: the statement has the same figures.
+- One name for net worth, and one colour for each group of accounts.
+- Subscriptions follow the payee, not the label the bank writes: a new label or a new price is the same payment, and two contracts with one company are two. A payment counts from its second charge.
+- Steering shows the lowest cash before the next pay: current accounts with a bank file, the bills on their day, the budget left day by day, no transfer.
+- Metrics shows the months of cushion: savings accounts over the costs of a usual month.
+- `regular`, `bills` and `lowestCash` are in the engine. They replace the finder in `core.js` and the calculations in the Month and Over time pages.
+- New in the engine: `position` (an account since it is known), `ends` (balances at the end of a month), `yearOfPlan` and `incomeLines` (a year of the plan in the shape of a real period).
 
 ## Version 12.6
 - A transfer is named after its other account ("To LDDS"), everywhere. In Transactions you choose the account itself; savings and investment accounts are all in the list.

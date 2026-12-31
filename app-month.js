@@ -2,31 +2,7 @@
   // ---------- Month: one month, closed or in progress, against the usual one; then its transactions ----------
   // #add opens the form for a new entry
   function intake(hash) { if (!/^#?add(-|$)/.test(String(hash || ''))) return false; ui.view = 'report'; ui.month = null; ui.focusAdd = true; try { history.replaceState(null, '', '#report'); } catch (e) { location.hash = 'report'; } return true; }
-  // regular payments seen last month (rent, bills, subscriptions), placed in this month
-  function dueThisMonth(N) {
-    const r = N.r; const fromD = +r.from.slice(8);
-    const dim = (ym) => new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate();
-    const at = (d) => { const ym = d >= fromD ? r.from.slice(0, 7) : r.to.slice(0, 7); return `${ym}-${String(Math.min(d, dim(ym))).padStart(2, '0')}`; };
-    const rec = D.lastKey ? C.detectRecurring(D.txs.filter((t) => t.kind === 'cost'), D.lastKey, 4).filter((x) => C.budgetMonth(x.lastDate, S.settings.monthStart) === D.lastKey) : [];
-    const items = rec.map((x) => ({ date: at(x.day), name: C.titleCase(x.name), sub: x.cat, amt: -x.last }));
-    // check each one against the lines already imported for this month (a file that stops mid-month included)
-    const got = D.txs.filter((t) => t.month === N.key); const used = new Set(); const seenTo = book().mainTo || '';
-
-    items.forEach((x) => {
-      const m = got.find((t) => !used.has(t.id) && t.cat === x.sub && Math.abs(t.amt - x.amt) <= Math.max(2, Math.abs(x.amt) * 0.15) && fold(C.titleCase(C.merchant(t))) === fold(x.name));
-      if (m) { used.add(m.id); x.paid = { date: m.date, amt: m.amt }; } else if (x.date && seenTo && x.date <= seenTo) x.late = true;
-    });
-    // second pass, for bills whose amount moves each month (a phone line, electricity): a line from the same payee left over pays the unpaid bill closest to it in amount
-    got.filter((t) => !used.has(t.id) && t.amt < 0).forEach((t) => {
-      const nm = fold(C.titleCase(C.merchant(t))); let best = null;
-      items.forEach((x) => { if (x.paid || x.sub !== t.cat || fold(x.name) !== nm) return; if (!best || Math.abs(t.amt - x.amt) < Math.abs(t.amt - best.amt)) best = x; });
-      if (best) { used.add(t.id); best.paid = { date: t.date, amt: t.amt }; delete best.late; }
-    });
-    items.sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || a.amt - b.amt);
-    return { items };
-  }
-  function dueRow(x) { const done = !!x.paid; const diff = done && Math.abs(x.paid.amt - x.amt) >= 0.5; const st = done ? `<span class="ok">${icon('check', 'sm')} ${x.amt < 0 ? 'paid' : 'received'} ${fmtDate(x.paid.date)}${diff ? `: ${eur(Math.abs(x.paid.amt), 2)} instead of ${eur(Math.abs(x.amt), 2)}` : ''}</span>` : x.late ? '<span class="warn-t">not on your statements yet</span>' : x.date && x.date < D.today ? 'probably paid' : 'to come';
-            return `<li class="txr ${done ? 'past' : ''}"><div class="tx-d">${done ? fmtDate(x.paid.date) : x.date ? fmtDate(x.date) : 'Plan'}</div><div class="tx-m"><div class="tx-n">${esc(x.name)}</div><div class="tx-s">${esc(x.sub)} · ${st}</div></div><div class="tx-a num ${x.amt > 0 ? 'pos' : ''}">${eurL(done ? x.paid.amt : x.amt, 2)}</div></li>`; }
+  const dueRow = (x) => `<li class="txr"><div class="tx-d">${fmtDate(x.date)}</div><div class="tx-m"><div class="tx-n">${esc(C.titleCase(x.name))}</div><div class="tx-s">${esc(x.cat)} · ${x.late ? '<span class="warn-t">not on your statements yet</span>' : 'to come'}</div></div><div class="tx-a num">${eurL(-x.amt, 2)}</div></li>`;
   // Shared P&L subcategory row: Month → Statement and Over time → Actuals use the same markup and styling.
   const tmPnlSubRow = (cat, cells, month) => `<tr class="ot-sub"><th scope="row" class="tm-l"><button type="button" class="lnk" data-act="cf-cell" data-m="${esc(month || '')}" data-c="${esc(cat)}">${esc(cat)}</button></th>${cells.map((x) => `<td class="num ${x.cls || ''}"${x.style ? ` style="${x.style}"` : ''}>${tmNum(x.value)}</td>`).join('')}</tr>`;
   // ---------- steering, for the current month: what is left of the budget, how the budget moved, and what the month saves ----------
@@ -47,14 +23,12 @@
     return `<svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(ks.map((k, i) => `${ML(k)}: spent ${eurT(v[i])}, budget ${eurT(u[i])}`).join('; '))}">${g}<line class="base" x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}"/></svg>`;
   }
   function steerCard(key, A, U) {
-    const s = book().steering(key), due = dueThisMonth(D.now).items.filter((x) => x.amt < 0 && !x.paid && catBucket(x.sub) === 'home' && (!x.date || x.date >= D.today || x.late)), dueSum = C.sum(due, (x) => -x.amt); const li = (l, v) => `<li><span>${l}</span><b class="num">${v}</b></li>`, tr = (l, v, tot) => `<tr class="${tot ? 'tot' : ''}"><th scope="row" class="tm-l">${l}</th><td class="num">${tmNum(v, tot)}</td></tr>`;
-    // bills: the ones seen every month, and the rest of a usual month of Home and bills
-    const home = U ? (U.buckets.find((b) => b.id === 'home') || {}).amt || 0 : 0, toCome = Math.max(dueSum, home - A.cost.home, 0), other = toCome - dueSum;
-    const bills = `<details class="st-due" data-k="stdue"${ui.dOpen.stdue ? ' open' : ''}><summary><span>Bills to come</span><b class="num">${eur(toCome)}</b></summary><ul class="tx due">${due.map(dueRow).join('')}${other >= 1 ? `<li class="txr"><div class="tx-d"></div><div class="tx-m"><div class="tx-n">Other bills</div></div><div class="tx-a num">${eurL(-other, 2)}</div></li>` : ''}</ul></details>`;
+    const s = book().steering(key), B = book().bills(key), low = book().lowestCash(key); const li = (l, v) => `<li><span>${l}</span><b class="num">${v}</b></li>`, tr = (l, v, tot) => `<tr class="${tot ? 'tot' : ''}"><th scope="row" class="tm-l">${l}</th><td class="num">${tmNum(v, tot)}</td></tr>`;
+    const bills = `<details class="st-due" data-k="stdue"${ui.dOpen.stdue ? ' open' : ''}><summary><span>Bills to come</span><b class="num">${eur(B.total)}</b></summary><ul class="tx due">${B.items.map(dueRow).join('')}${B.rest >= 1 ? `<li class="txr"><div class="tx-d"></div><div class="tx-m"><div class="tx-n">Other bills</div></div><div class="tx-a num">${eurL(-B.rest, 2)}</div></li>` : ''}</ul></details>${low ? `<ul class="st-l">${li(`Lowest cash <span class="muted sm">${fmtDate(low.date)}</span>`, low.amount < 0 ? `<span class="neg">${eur(low.amount)}</span>` : eur(low.amount))}</ul>` : ''}`;
     if (s.budget == null) return `<section class="card" id="steer"><div class="card-h"><h2>Steering</h2></div><div class="sb-v">${eur(s.spent)}</div><div class="sb-l">spent</div><ul class="st-l stg-u">${li('Days left', s.rest)}</ul>${bills}</section>`;
     const st = s.left < 0 ? ['bad', 'Over budget'] : s.ahead >= 0 ? ['good', `${eur(s.ahead)} ahead`] : ['warn', `${eur(-s.ahead)} behind`];
     // the month if the budget is kept: the usual pay until the real one arrives; once over, what was really spent
-    const pay = U && A.in.pay < U.pay / 2 ? U.pay : A.in.pay, more = A.in.bonus + A.in.other, oneoff = A.cost.everyday + A.cost.lifestyle + A.cost.trips - s.spent, spend = Math.max(s.budget, s.spent); const rows = [['Pay', pay], ['Other income', more], ['Bills', 0 - A.cost.home - toCome], ['Tax', 0 - A.cost.tax], ['Family', 0 - A.cost.family], ['One-offs', 0 - oneoff], [s.left < 0 ? 'Spent' : 'Budget', 0 - spend]];
+    const pay = U && A.in.pay < U.pay / 2 ? U.pay : A.in.pay, more = A.in.bonus + A.in.other, oneoff = A.cost.everyday + A.cost.lifestyle + A.cost.trips - s.spent, spend = Math.max(s.budget, s.spent); const rows = [['Pay', pay], ['Other income', more], ['Bills', 0 - A.cost.home - B.total], ['Tax', 0 - A.cost.tax], ['Family', 0 - A.cost.family], ['One-offs', 0 - oneoff], [s.left < 0 ? 'Spent' : 'Budget', 0 - spend]];
     return `<section class="card" id="steer"><div class="card-h"><h2>Steering</h2><span class="tag tag-${st[0]}">${st[1]}</span></div>
       <div class="stg"><div><div class="sb-v stg-v${s.left < 0 ? ' neg' : ''}">${eur(Math.abs(s.left))}</div><div class="sb-l">${s.left < 0 ? 'over budget' : 'left to spend'}</div><ul class="st-l stg-u">${li('Per day', s.perDay == null ? '–' : eur(s.perDay))}${li('Spent', eur(s.spent))}${li('Days left', s.rest)}</ul>${bills}</div>${countdownSvg(s)}</div>
       <div class="stg-b"><div><h3>Budget</h3>${budgetSvg(key)}</div><div><h3>This month</h3><table class="tm-t ot-t w-kv"><tbody>${rows.filter(([l, v]) => l === 'Pay' || l === 'Budget' || l === 'Spent' || Math.abs(v) >= 0.5).map(([l, v]) => tr(l, v)).join('')}${tr('Saved', C.sum(rows, (r) => r[1]), true)}</tbody></table></div></div></section>`;
@@ -65,15 +39,13 @@
     const uB = (id) => (U ? (U.buckets.find((b) => b.id === id) || {}).amt : null); const uC = (c) => (U ? (U.cats.find((x) => x.cat === c) || {}).amt : null);
     const uMoney = U ? U.spendable : null, uCosts = U ? U.costs : null, uLeft = U ? U.spendable - U.costs : null;
     // one-off income (a gift, a sale) is in Money in but not in the saving rate
-    const wf = A.oneoff, rateA = A.metrics.rate;
+    const wf = A.oneoff;
     // 2. steering, current month only
     const steer = isNow ? steerCard(key, A, U) : '';
-    // 3. waterfall: money in, one step per bucket, left over
-    const steps = [{ l: 'Money in', v: A.in.total, t: 'total' }].concat(C.BUCKET6.map(([b, n]) => ({ l: n, v: Math.abs(A.cost[b] || 0), t: (A.cost[b] || 0) >= 0 ? 'down' : 'up' })).filter((x) => x.v >= 0.5), [{ l: 'Left over', v: A.left, t: 'total' }]);
-    const bridge = `<section class="card"><div class="card-h"><h2>From money in to left over</h2><span class="muted sm">${esc(codeA)}, EUR</span></div>${bridgeSvg(steps, `Money in ${eurT(A.in.total)}, costs ${eurT(A.cost.total)}, left over ${eurT(A.left)}.`)}</section>`;
     // 4. the statement: Actual | Usual
     const open = ui.bkOpen || (ui.bkOpen = {});
     const row = (cls, label, a, u) => `<tr class="${cls}"><th scope="row" class="tm-l">${label}</th><td class="num">${tmNum(a, cls === 'tot')}</td><td class="num tm-u">${tmNum(u, cls === 'tot')}</td></tr>`;
+    const some = (cls, label, a, u) => (Math.abs(a || 0) >= 0.5 || Math.abs(u || 0) >= 0.5 ? row(cls, label, a, u) : '');
     const grp = (l) => `<tr class="tm-g"><th scope="rowgroup" class="tm-l">${l}</th><td colspan="2"></td></tr>`;
     const catRows = (b) => {
       const names = new Set(); Object.keys(A.cats).concat(U ? U.cats.map((c) => c.cat) : []).forEach((c) => { if ((C.bucket6Of(c) || 'lifestyle') === b) names.add(c); });
@@ -83,29 +55,24 @@
       if (Math.abs(oa || 0) >= 0.5 || Math.abs(ou || 0) >= 0.5) out.push(row('ot-sub', 'Other', oa, ou));
       return out.join('');
     };
-    const bucketRows = C.BUCKET6.map(([b, n]) => { const o = !!open[b]; return row('ot-bk', `<button type="button" class="bk-t" data-act="bk-open" data-v="${b}" aria-expanded="${o}">${icon(o ? 'chevD' : 'chevR', 'sm')}${esc(n)}</button>`, A.cost[b], uB(b)) + (o ? catRows(b) : ''); }).join('');
-    const wentRows = assetRows().filter(([k]) => k === 'cash' || Math.abs(A.assets[k] || 0) >= 0.5).map(([k, n]) => row('', esc(n), A.assets[k] || 0, null)).join('');
+    const toggle = (b, n) => `<button type="button" class="bk-t" data-act="bk-open" data-v="${b}" aria-expanded="${!!open[b]}">${icon(open[b] ? 'chevD' : 'chevR', 'sm')}${esc(n)}</button>`;
+    const bucketRows = C.BUCKET6.map(([b, n]) => { const o = !!open[b]; return some('ot-bk', toggle(b, n), A.cost[b], uB(b)) + (o ? catRows(b) : ''); }).join('');
+    // left over opens to where it went, as on Over time
+    const wentRows = open.left ? otWent().filter(([, get]) => Math.abs(get(A)) >= 0.5).map(([n, get]) => row('ot-sub', esc(n), get(A), null)).join('') : '';
     const stmt = `<div class="tm-w ot-w m-w"><table class="tm-t ot-t m-t"><thead><tr><th scope="col" class="tm-l">EUR</th><th class="num${closed ? '' : ' tm-now'}" scope="col">${esc(codeA)}</th><th class="num tm-u" scope="col">Usual</th></tr></thead><tbody>`
-      + grp('Money in') + row('', 'Net pay', A.in.pay, U ? U.pay : null) + row('', 'Bonus', A.in.bonus, U ? 0 : null) + row('', C.otherIncomeCats().length > 1 ? 'Other income' : 'Other', A.in.other - A.in.direct, U ? U.other : null) + (C.otherIncomeCats().length > 1 ? C.otherIncomeCats().filter((c) => Math.abs(A.inCats[c]) >= 0.5).map((c) => row('sub', `<span class="muted">&nbsp;&nbsp;${esc(c)}</span>`, A.inCats[c], null)).join('') : '') + (A.in.direct ? row('', 'Straight to savings', A.in.direct, U ? 0 : null) : '') + (wf ? row('sub', '<span class="muted">&nbsp;&nbsp;of which one-off</span>', wf, null) : '') + row('tot', 'Money in', A.in.total, uMoney)
+      + grp('Money in') + row('', 'Net pay', A.in.pay, U ? U.pay : null) + some('', 'Bonus', A.in.bonus, U ? 0 : null) + some('', C.otherIncomeCats().length > 1 ? 'Other income' : 'Other', A.in.other - A.in.direct, U ? U.other : null) + (C.otherIncomeCats().length > 1 ? C.otherIncomeCats().filter((c) => Math.abs(A.inCats[c]) >= 0.5).map((c) => row('sub', `<span class="muted">&nbsp;&nbsp;${esc(c)}</span>`, A.inCats[c], null)).join('') : '') + (A.in.direct ? row('', 'Straight to savings', A.in.direct, U ? 0 : null) : '') + (wf ? row('sub', '<span class="muted">&nbsp;&nbsp;of which one-off</span>', wf, null) : '') + row('tot', 'Money in', A.in.total, uMoney)
       + grp('Costs') + bucketRows + row('tot', 'Costs', A.cost.total, uCosts)
-      + row('tot', 'Left over', A.left, uLeft)
-      + grp('Where it went') + wentRows + (Math.abs(A.lent) >= 0.5 ? row('', `Lent to ${esc(book().loans.map((l) => l.name).join(', '))}`, A.lent, null) : '') + (Math.abs(A.elsewhere) >= 0.5 ? row('', 'Other side not here', A.elsewhere, null) : '') + row('tot', 'Total', A.assets.total + A.lent + A.elsewhere, null) + '</tbody></table></div>';
+      + row('tot', toggle('left', 'Left over'), A.left, uLeft) + wentRows + '</tbody></table></div>';
     const statement = `<section class="card" id="statement"><div class="card-h"><h2>Statement</h2><button type="button" class="info" data-act="info" data-v="stmt" aria-label="How this is worked out" aria-expanded="${!!ui.info}">${icon('info', 'sm')}</button></div>${ui.info === 'stmt' ? `<p class="sm muted">Usual month: median of the last ${U ? U.n : 0} closed months, without days away, one-offs and the bonus.</p>` : ''}${stmt}</section>`;
     // 5. day to day
     const DI = dayInfo(key); const series = []; if (DI.usual) series.push({ vals: DI.usual, color: 'var(--s4)', w: 2, end: 'Usual' }); series.push({ vals: DI.cum, color: 'var(--s1)', w: 2, end: codeA, above: true });
     const flexA = C.sum(['everyday', 'lifestyle', 'trips'], (b) => A.cost[b] || 0); const chartT = C.sum(DI.vals, (x) => x); const gapT = Math.abs(chartT - flexA) > 1;
     const tie = gapT ? `<button type="button" class="tie-dot" data-act="info" data-v="tie" aria-label="Chart and statement differ" aria-expanded="${ui.info === 'tie'}"></button>` : '';
     const tieP = gapT && ui.info === 'tie' ? `<ul class="st-l tie-l"><li><span>Chart</span><b class="num">${eur(chartT)}</b></li><li><span>Statement</span><b class="num">${eur(flexA)}</b></li></ul>` : '';
-    const daily = DI.vals.some((v) => v > 0) ? `<section class="card" id="daily"><div class="card-h"><h2>Day to day</h2>${tie}<span class="muted sm">${DI.awayIx.size ? (isNow ? 'Days away lighter' : 'Line at home; days away lighter') : 'Everyday, lifestyle and trips, EUR'}</span></div>${tieP}${dayStripSvg(DI.vals, DI.awayIx, DI.rg.from, `Everyday, lifestyle and trips spending for each day of ${codeA}: ${eurT(C.sum(DI.vals, (x) => x))} in total.`)}${!isNow && DI.cum.filter((v) => v != null).length >= 3 ? dayLineSvg({ n: DI.n, start: DI.rg.from, today: DI.open ? DI.upTo : null, series, aria: `Running total of everyday, lifestyle and trips spending on days at home: ${eurT(DI.cum[DI.upTo] || 0)} so far${DI.usual ? ` against ${eurT(DI.usual[DI.upTo] || 0)} in a usual month` : ''}.` }) : ''}</section>` : '';
-    // 6. metrics
-    const MC = book().counts(key), MU = book().usualCounts(key); const MS = { now: [MC.groceries.n, MC.groceries.avg, MC.eating.n, MC.eating.avg], usual: [MU.groceries.n, MU.groceries.avg, MU.eating.n, MU.eating.avg] }; const mN = (v, isEur) => (v == null ? '<span class="muted">–</span>' : isEur ? tmNum(v) : String(Math.round(v * 10) / 10));
-    const mr = (l, a, u, cls) => `<tr class="${cls || ''}"><th scope="row" class="tm-l">${l}</th><td class="num">${a}</td><td class="num tm-u">${u}</td></tr>`;
-    const mg = (l) => `<tr class="tm-g"><th scope="rowgroup" class="tm-l">${l}</th><td colspan="2"></td></tr>`;
-    const uRate = uMoney > 0 && uLeft != null ? uLeft / uMoney : null;
-    const metrics = `<section class="card" id="metrics"><div class="card-h"><h2>Metrics</h2><span class="muted sm">Against the usual month</span></div><div class="tm-w ot-w m-w"><table class="tm-t ot-t m-t"><thead><tr><th scope="col" class="tm-l">EUR</th><th class="num${closed ? '' : ' tm-now'}" scope="col">${esc(codeA)}</th><th class="num tm-u" scope="col">Usual</th></tr></thead><tbody>`
-      + mg('Key figures') + mr('Saving rate', pctS(rateA), uRate == null ? '–' : pctS(uRate), 'tot')
-      + mg('Day to day') + mr('Per day at home', DI.perHome == null ? '<span class="muted">–</span>' : tmNum(DI.perHome), DI.uPerHome == null ? '<span class="muted">–</span>' : tmNum(DI.uPerHome)) + mr('Days away', String(DI.awayDays), '<span class="muted">–</span>') + mr('Spent while away', tmNum(DI.awaySum), '<span class="muted">–</span>') + mg('Food') + mr('Grocery trips', mN(MS.now[0]), mN(MS.usual[0])) + mr('Average grocery ticket', mN(MS.now[1], true), mN(MS.usual[1], true)) + mr('Eating-out times', mN(MS.now[2]), mN(MS.usual[2])) + mr('Average eating-out ticket', mN(MS.now[3], true), mN(MS.usual[3], true))
-      + `</tbody></table></div></section>`;
+    const daily = DI.vals.some((v) => v > 0) ? `<section class="card" id="daily"><div class="card-h"><h2>Day to day</h2>${tie}</div>${tieP}${dayStripSvg(DI.vals, DI.awayIx, DI.rg.from, `Everyday, lifestyle and trips spending for each day of ${codeA}: ${eurT(C.sum(DI.vals, (x) => x))} in total.`)}${!isNow && DI.cum.filter((v) => v != null).length >= 3 ? dayLineSvg({ n: DI.n, start: DI.rg.from, today: DI.open ? DI.upTo : null, series, aria: `Running total of everyday, lifestyle and trips spending on days at home: ${eurT(DI.cum[DI.upTo] || 0)} so far${DI.usual ? ` against ${eurT(DI.usual[DI.upTo] || 0)} in a usual month` : ''}.` }) : ''}</section>` : '';
+    // 6. metrics: the same lines as on Over time
+    const MU = book().usualCounts(key), uM = { rate: uMoney > 0 && uLeft != null ? uLeft / uMoney : null, perHome: DI.uPerHome, groceryTrips: MU.groceries.n, groceryAvg: MU.groceries.avg, eatingTimes: MU.eating.n, eatingAvg: MU.eating.avg };
+    const metrics = `<section class="card" id="metrics"><div class="card-h"><h2>Metrics</h2></div><div class="tm-w ot-w m-w"><table class="tm-t ot-t m-t"><thead><tr><th scope="col" class="tm-l">EUR</th><th class="num${closed ? '' : ' tm-now'}" scope="col">${esc(codeA)}</th><th class="num tm-u" scope="col">Usual</th></tr></thead><tbody>${OT_METRICS.map(([l, m, show]) => `<tr><th scope="row" class="tm-l">${l}</th><td class="num">${show(A.metrics[m])}</td><td class="num tm-u">${show(uM[m])}</td></tr>`).join('')}</tbody></table></div></section>`;
     // 7. flags, each linking to its lines
     const fl = []; const flag = (txt, attrs) => fl.push(`<li><button type="button" class="flag-r" ${attrs}><span class="grow">${esc(txt)}</span>${icon('chevR', 'sm')}</button></li>`);
     const todo = D.txs.filter((t) => t.month === key && t.cat === 'To classify').length; if (todo) flag(`${todo} line${todo > 1 ? 's' : ''} to classify`, `data-act="now-todo" data-m="${key}"`);
@@ -113,7 +80,7 @@
     const late = book().month(key).late; if (late.length) flag(`${late.length} late line${late.length > 1 ? 's' : ''} from ${[...new Set(late.map((e) => ML(e.late)))].join(', ')}, ${eurT(Math.abs(C.sum(late, (e) => e.amount)))}`, `data-act="flag-q" data-m="${key}" data-q="from closed month"`);
     const flags = fl.length ? `<section class="card" id="flags"><div class="card-h"><h2>To look at</h2></div><ul class="flags">${fl.join('')}</ul></section>` : '';
     const lock = isClosed(key) ? `<div class="lockbar"><span class="sm muted">${icon('check', 'sm')} Closed. Late lines count in the current month.</span><button type="button" class="btn-ghost" data-act="reopen" data-v="${key}">Reopen</button></div>` : '';
-    return `<div class="mbar" id="mbar"><div class="mbar-in" role="group" aria-label="Cycle">${periodBarHtml(key)}</div></div>${lock}${steer || bridge}<div class="m-grid"><div class="m-main">${statement}</div><div class="m-side">${metrics}</div></div>${flags}${isNow ? bridge : ''}${daily}${sheetHtml()}${moveHtml()}`;
+    return `<div class="mbar" id="mbar"><div class="mbar-in" role="group" aria-label="Cycle">${periodBarHtml(key)}</div></div>${lock}${flags}${steer}${daily}<div class="m-grid"><div class="m-main">${statement}</div><div class="m-side">${metrics}</div></div>${sheetHtml()}${moveHtml()}`;
   }
   const periodBarHtml = (key) => { const ks = cycleKeys(); const i = ks.indexOf(key); return `<button type="button" class="btn-icon" data-act="per" data-v="-1" aria-label="Previous cycle" ${i <= 0 ? 'disabled' : ''}>${icon('chevL')}</button><b>${esc(cycleCode(key))}</b><button type="button" class="btn-icon" data-act="per" data-v="1" aria-label="Next cycle" ${i >= ks.length - 1 ? 'disabled' : ''}>${icon('chevR')}</button>`; };
   // the slim bar shows once the page header has scrolled out of view; the quick-add sheet takes focus when it opens

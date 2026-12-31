@@ -27,7 +27,7 @@
   const uid8 = () => Math.random().toString(36).slice(2, 10);
 
   // ---------- icons ----------
-  const ICON = {
+  const ICON = { paste: 'M9 4H6v17h12V4h-3M9 2.5h6v4H9z',
     doc: 'M7 3h7l5 5v13H7z M14 3v5h5', pen: 'M4 20l4-1 11-11-3-3L5 16z', alert: 'M12 4l9 16H3z M12 10v4 M12 17v.5', check: 'M5 12.5l4.5 4.5L19 7.5',
     tag: 'M3 12V4h8l10 10-8 8z M7.5 7.5h.01', up: 'M4 17l6-6 4 4 6-7 M14 8h6v6', save: 'M12 3v12 M7 10l5 5 5-5 M5 21h14', card: 'M3 6h18v12H3z M3 10h18',
     repeat: 'M17 2l3 3-3 3 M4 11V9a4 4 0 0 1 4-4h12 M7 22l-3-3 3-3 M20 13v2a4 4 0 0 1-4 4H4', big: 'M12 3v18 M16 7.5C15 6 13.6 5.5 12 5.5c-2.2 0-3.8 1.1-3.8 2.8 0 4 7.8 2.3 7.8 6.6 0 1.8-1.7 3.1-4 3.1-1.8 0-3.3-.7-4.2-2',
@@ -48,7 +48,7 @@
   ICON.assump = ICON.setup; Object.assign(ICON, { cash: 'M4 4v16h16 M8 14l3-3 3 2 4-5', hold: 'M12 3a9 9 0 1 0 9 9 M12 3v9h9 M15 3.5A9 9 0 0 1 20.5 9H15z', setup: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M12 2v3 M12 19v3 M2 12h3 M19 12h3 M4.9 4.9l2.1 2.1 M17 17l2.1 2.1 M4.9 19.1L7 17 M17 7l2.1-2.1' });
   // seven pages in six places. Older page names (hashes, links, handlers) still work: they redirect to the page that now holds them, at the section that holds them.
   const VIEWS = [['report', 'Month'], ['time', 'Over time'], ['worth', 'Wealth'], ['assume', 'Assumptions'], ['update', 'Update'], ['setup', 'Settings']];
-  const ALIAS = { now: ['report', null], bills: ['report', 'steer'], lines: ['report', 'transactions'], cash: ['time', 'sec-chart'], forecast: ['time', 'sec-chart'], 'plan-years': ['time', 'sec-table'], 'plan-inputs': ['assume', null], close: ['update', null], recon: ['worth', 'w-recon'] };
+  const ALIAS = { now: ['report', null], bills: ['report', 'steer'], lines: ['report', 'transactions'], cash: ['time', 'sec-chart'], forecast: ['time', 'sec-chart'], 'plan-years': ['time', 'sec-table'], 'plan-inputs': ['assume', null], close: ['update', null], recon: ['update', 'recon'] };
   const resolveView = (h) => { const k = String(h || '').replace(/^#/, ''); if (k === 'now' || k === 'bills') ui.month = null; /* Today is Month on the current cycle */ if (VIEWS.some(([v]) => v === k)) return { view: k, sect: null }; return ALIAS[k] ? { view: ALIAS[k][0], sect: ALIAS[k][1] } : null; };
 
   // ---------- state: S is the saved data, D what the pages read from the engine, ui what is open on the screen ----------
@@ -59,7 +59,7 @@
 
   // ---------- saving: every read and write goes through Store (storage.js) ----------
   // keys: ledger (everything but the two below), file/<id> (one bank file with its lines), entry/<id> (one typed entry), safety/* (copies taken before an import or an update)
-  const APP_VERSION = '12.3', SCHEMA = 2, SAFE = 'safety/', BEFORE_IMPORT = SAFE + 'before-import', BEFORE_12 = SAFE + 'before-12';
+  const APP_VERSION = '12.5', SCHEMA = 2, SAFE = 'safety/', BEFORE_IMPORT = SAFE + 'before-import', BEFORE_12 = SAFE + 'before-12';
   let sync = 'starting', loaded = false, timer = 0, writing = false, dirty = false; // nothing is written before the saved data has loaded
   const ONLINE = () => Store.backend !== 'local';
   function setSync(x) { const prev = sync; sync = x; ['sync', 'sync-side'].forEach((id) => { const el = document.getElementById(id); if (el) el.outerHTML = syncPill(id === 'sync-side'); }); if (x !== prev && x === 'error') toast('Last save failed'); }

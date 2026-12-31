@@ -1,6 +1,6 @@
 /* The one place where money is calculated. Pure: facts in, results out. It never saves, never reads the screen and never changes the facts.
    facts = { accounts, transactions, files, balances, rules, corrections, loans, plan, settings }; Engine.facts(saved) reads them from the saved data (README, "Saved data").
-   Every account follows one formula: balance = last confirmed balance + transactions since. */
+   Every account follows one formula: balance at the last closed month + what moved since = expected, checked against the latest balance. */
 (function (root) {
   'use strict';
   const C = root.Core || (typeof require !== 'undefined' ? require('./core.js') : null);
@@ -113,6 +113,8 @@
     const moved = (id, from, to, f) => sum(posts.get(id).filter((p) => p.day > from && p.day <= to), f || ((p) => p.amount));
 
     // ---------- 5. confirmed balances, and the gap at each one ----------
+    // the starting point is the last closed month: closing saves every balance. Until then an account starts from its first known one
+    const lastClosed = Object.keys(closed).filter((k) => closed[k].lines).sort().pop() || null, startDay = lastClosed ? range(lastClosed).to : null;
     const anchors = new Map(), ignored = [];
     accounts.forEach((a) => {
       const at = new Map(); (files.get(a.id) || []).forEach((f) => { if (f.opening != null) at.set(dayAdd(f.from, -1), { amount: f.opening, source: 'file' }); });
@@ -121,7 +123,10 @@
       (facts.balances || []).filter((b) => b.account === a.id && b.date <= today).forEach((b) => { if (covered(a.id, b.date) || (at.has(b.date) && at.get(b.date).source === 'file')) ignored.push(b); else at.set(b.date, { amount: b.amount, source: 'typed' }); });
       // a new account you keep by typing starts from zero, unless you gave a balance for its first day: its first count is checked like any other
       if (a.source === 'typed' && a.since && ![...at.keys()].some((d) => d <= a.since)) at.set(dayAdd(a.since, -1), { amount: 0, source: 'start' });
-      const l = [...at].map(([date, x]) => ({ date, ...x })).sort((p, q) => p.date.localeCompare(q.date));
+      const kept = startDay && (closed[lastClosed].balances || {})[a.id]; if (kept != null) at.set(startDay, { amount: kept, source: 'closed' });
+      let l = [...at].map(([date, x]) => ({ date, ...x })).sort((p, q) => p.date.localeCompare(q.date));
+      // after the starting point only the latest balance counts, typed or from a statement: the ones in between are neither a new start nor a difference of their own. A market value is a value, so each one stays
+      if (GAP[a.type] !== 'gain' && l.length) { const from = startDay && l[0].date <= startDay ? startDay : l[0].date; l = l.filter((x, i) => x.date <= from || i === l.length - 1); }
       l.forEach((x, i) => { if (!i) { x.expected = null; x.gap = 0; return; } x.since = l[i - 1].date; x.expected = r2(l[i - 1].amount + moved(a.id, x.since, x.date)); x.gap = r2(x.amount - x.expected);
         // a typed whole number within half a euro is the same balance, rounded
         if (x.source === 'typed' && GAP[a.type] !== 'gain' && Number.isInteger(x.amount) && Math.abs(x.gap) <= 0.5) { x.typed = x.amount; x.amount = x.expected; x.gap = 0; } });
@@ -164,14 +169,23 @@
     const openingOf = (a) => { const l = anchors.get(a.id), d = dayAdd(a.since, -1); return l.length ? (l[0].date <= d ? l[0].amount : r2(l[0].amount - moved(a.id, d, l[0].date))) : 0; };
     // days no file covers, unless a later confirmed balance ties, which proves nothing is missing
     function missing(a, m) {
-      if (a.source !== 'file' || m.current || (a.closed && a.closed < m.from)) return null; const end = m.to < today ? m.to : today; const from = a.since && a.since > m.from ? a.since : m.from; const out = [];
-      for (let d = from; d <= end; d = dayAdd(d, 1)) { if (covered(a.id, d)) continue; const next = anchors.get(a.id).find((x) => x.date >= d); if (!(next && next.since && next.since < d && next.gap === 0)) out.push(d); }
+      if (a.source !== 'file' || m.current || (a.closed && a.closed < m.from)) return null; const end = m.to < today ? m.to : today; const from = a.since && a.since > m.from ? a.since : m.from; const out = []; const c = !startDay || m.from > startDay ? checks().find((x) => x.account === a.id) : null, tied = c && c.latest && !c.off ? c.latest.date : '';
+      for (let d = from; d <= end; d = dayAdd(d, 1)) { if (covered(a.id, d) || (tied >= d && c.start.date < d)) continue; const next = anchors.get(a.id).find((x) => x.date >= d); if (!(next && next.since && next.since < d && next.gap === 0)) out.push(d); }
       return out.length ? { from: out[0], to: out[out.length - 1], days: out.length } : null;
     }
+    // Reconcile, one formula for every account: the starting balance + what moved since = expected, against the latest balance, typed or from a statement
+    let checked = null; const checks = () => checked || (checked = accounts.filter((a) => started(a, today) && !(a.closed && startDay && a.closed <= startDay)).map((a) => {
+      const l = anchors.get(a.id), at = startDay && (!a.since || a.since <= startDay) && l.length && l[0].date <= startDay ? startDay : l.length ? l[0].date : a.since ? dayAdd(a.since, -1) : keys.length ? dayAdd(range(keys[0]).from, -1) : today; const start = { date: at, amount: balance(a.id, at).amount, closed: at === startDay };
+      const latest = l.filter((x) => x.date > at && x.source !== 'closed').concat(ignored.filter((b) => b.account === a.id && b.date > at).map((b) => ({ date: b.date, amount: b.amount, source: 'typed' }))).sort((x, y) => x.date.localeCompare(y.date) || (x.source === 'file') - (y.source === 'file')).pop() || null;
+      const to = latest ? latest.date : today, flows = moved(a.id, at, to), expected = r2(start.amount + flows), got = latest && latest.typed != null ? latest.typed : latest ? latest.amount : null, d = latest ? r2(got - expected) : 0; const off = latest && latest.source === 'typed' && GAP[a.type] !== 'gain' && Number.isInteger(got) && Math.abs(d) <= 0.5 ? 0 : d;
+      return { account: a.id, means: GAP[a.type], start, to, flows, expected, latest: latest && { date: latest.date, amount: got, source: latest.source }, off, moves: posts.get(a.id).filter((p) => p.day > at && p.day <= to).length };
+    }));
     // everything that keeps a month open
     function todo(m, E) {
       const out = []; accounts.forEach((a) => { const x = missing(a, m); if (x) out.push({ kind: 'file-missing', account: a.id, ...x }); });
-      m.accounts.filter((r) => r.gapMeans !== 'gain').forEach((r) => r.gaps.forEach((g) => out.push({ kind: r.gapMeans === 'interest' ? 'interest' : 'gap', account: r.account, date: g.date, since: g.since, amount: g.gap, expected: g.expected, confirmed: g.amount })));
+      // since the last closed month: one check an account. It keeps every month since then open; a finished month also needs a balance after the last movement of each bank or savings account; an account you count by hand never blocks
+      if (!startDay || m.from > startDay) checks().forEach((c) => { if (c.means === 'gain') return; if (c.off && (!m.current || monthOf(c.latest.date) === m.key)) out.push({ kind: c.means === 'interest' ? 'interest' : 'gap', account: c.account, date: c.latest.date, since: c.start.date, amount: c.off, expected: c.expected, confirmed: c.latest.amount }); else if (!m.current && !c.off && (c.means === 'interest' || byId.get(c.account).source === 'file') && posts.get(c.account).some((p) => p.day > (c.latest || c.start).date && p.day <= m.to)) out.push({ kind: 'unchecked', account: c.account, date: m.to }); });
+      else m.accounts.filter((r) => r.gapMeans !== 'gain').forEach((r) => r.gaps.forEach((g) => out.push({ kind: r.gapMeans === 'interest' ? 'interest' : 'gap', account: r.account, date: g.date, since: g.since, amount: g.gap, expected: g.expected, confirmed: g.amount })));
       E.filter((e) => e.oneSided).forEach((e) => out.push({ kind: 'other-side', account: e.account, other: e.other, id: e.id, date: e.date, amount: r2(e.amount) }));
       E.filter((e) => e.category === 'To classify' && (e.kind === 'income' || e.kind === 'cost')).forEach((e) => out.push({ kind: 'classify', id: e.id, date: e.date, amount: r2(e.amount) }));
       notInFile.filter((t) => monthOf(t.date) === m.key).forEach((t) => out.push({ kind: 'typed-not-in-file', id: t.id, date: t.date, amount: t.amount }));
@@ -232,7 +246,7 @@
     const freeze = (k) => { const o = {}; const put = (id, c, x) => { const t = here.get(id); if (t) o[id] = { c, a: t.account || t.from || t.to, d: t.date, v: t.amount, ...x }; }; const l = entries.filter((e) => e.month === k && e.part !== 'fee'); const parts = group(l.filter((e) => e.part), (e) => e.id);
       l.forEach((e) => { if (e.part) { if (!(e.id in o)) put(e.id, 'Bonus', { split: parts.get(e.id).map((p) => ({ category: p.category, amount: p.amount })) }); } else { put(e.id, e.swap ? 'Between my accounts' : e.category, {}); if (e.swap) put(e.swap, 'Between my accounts', {}); } }); return o; };
     const owed = loans.map((l) => { const x = entries.filter((e) => e.kind === 'loan' && e.category === l.category && e.date > l.asOf); return { id: l.id, name: l.name, category: l.category, base: l.base, asOf: l.asOf, sent: r2(-sum(x.filter((e) => e.amount < 0), (e) => e.amount)), back: r2(sum(x.filter((e) => e.amount > 0), (e) => e.amount)), owed: r2(l.base - sum(x, (e) => e.amount)) }; });
-    return { today, keys, now, accounts, entries, month, balance, value, netWorth, anchors: (id) => anchors.get(id), posts: (id) => posts.get(id), loans: owed, replaced, notInFile, problems, rate, range, lines, complete, mainTo, first, away, usual, daily, counts, usualCounts, figures, period, free: (k) => free(k).total, budget, steering, freeze };
+    return { today, keys, now, accounts, entries, month, balance, value, netWorth, anchors: (id) => anchors.get(id), checks, closing: (k) => Object.fromEntries(accounts.filter((a) => started(a, range(k).to)).map((a) => [a.id, balance(a.id, range(k).to).amount])), posts: (id) => posts.get(id), loans: owed, replaced, notInFile, problems, rate, range, lines, complete, mainTo, first, away, usual, daily, counts, usualCounts, figures, period, free: (k) => free(k).total, budget, steering, freeze };
   }
 
   // ---------- the forecast: one expected path, a year at a time ----------

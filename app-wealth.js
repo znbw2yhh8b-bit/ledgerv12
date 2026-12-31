@@ -9,38 +9,6 @@
     return (D.wCols = act.concat(fcRun().years.map((y) => ({ key: 'y' + y.year, h: y.code, kind: 'F', cls: 'tm-plan', b: { ...y.end, total: y.endTotal }, real: y.real }))));
   }
 
-  // ---------- Reconcile: what the engine could not explain, for every account and every month ----------
-  const rcN = (v) => (v == null || Math.abs(v) < 0.005 ? '<span class="muted">–</span>' : (v < 0 ? '(' : '') + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (v < 0 ? ')' : ''));
-  const rcRow = (label, value, cls) => `<div class="rc-r ${cls || ''}"><span>${label}</span><span class="num">${value}</span></div>`;
-  const rcMore = (key, label, body, cls) => `<details class="${cls || 'rc-more'}" data-k="${esc(key)}"${ui.dOpen[key] ? ' open' : ''}><summary>${label}</summary>${body}</details>`;
-  const rcBtn = (act, label, data) => `<button type="button" class="btn-sm" data-act="${act}" ${data}>${label}</button>`;
-  const rcTitle = (a, k) => `${esc(a.name)}${isUsd(a) ? ' <span class="muted">USD</span>' : ''}, ${esc(ML(k))}`;
-  function rcGap(k, t) {
-    const a = acc(t.account), key = `rc-${t.account}-${t.date}`; const ls = book().entries.flatMap((e) => e.posts.filter((p) => p.account === t.account && p.day > t.since && p.day <= t.date).map((p) => ({ e, p }))).sort((x, y) => x.p.day.localeCompare(y.p.day)); const moved = C.sum(ls, (x) => x.p.amount);
-    const lines = ls.map(({ e, p }) => rcRow(`${esc(fmtDate(e.date))} · ${esc(e.text || e.category || 'Transfer')}`, rcN(p.amount))).join('') || '<p class="muted sm">No lines in this period.</p>'; const d = `data-a="${t.account}" data-d="${t.date}" data-v="${t.amount}"`;
-    return `<div class="rc2">${rcRow(rcTitle(a, k), t.kind === 'interest' ? `${rcN(t.amount)} to confirm` : `<span class="rc-bad-t">${rcN(Math.abs(t.amount))} ${t.amount < 0 ? 'missing' : 'too much'}</span>`, 'rc-h')}
-      ${rcRow(`Balance on ${esc(fmtDate(t.since))}`, rcN(C.r2(t.expected - moved)))}${rcRow(`${ls.length} line${ls.length === 1 ? '' : 's'} since`, rcN(moved))}${rcRow('Should be', rcN(t.expected), 'rc-sum')}${rcRow(`Confirmed on ${esc(fmtDate(t.date))}`, rcN(t.confirmed))}
-      <div class="rc-act">${rcMore(key + '-l', 'See the lines', lines, 'rc-lines')}${isClosed(k) ? rcBtn('reopen', `Reopen ${esc(ML(k))} to fix`, `data-v="${k}"`) : t.kind === 'interest' && t.amount > 0 ? rcBtn('rc-int', 'Add as interest', d) : rcBtn('rc-explain', 'Add what’s missing', d)}</div></div>`;
-  }
-  function rcOther(k, t) {
-    const a = acc(t.account);
-    if (t.kind === 'file-missing') return `<div class="rc2">${rcRow(rcTitle(a, k), '<span class="rc-bad-t">No bank file</span>', 'rc-h')}${rcRow(t.from === t.to ? esc(fmtDate(t.from)) : `${esc(fmtDate(t.from))} to ${esc(fmtDate(t.to))}`, '')}<div class="rc-act"><a class="btn-sm" href="#update">Add a file</a></div></div>`;
-    const e = book().entries.find((x) => x.id === t.id);
-    if (t.kind === 'typed-not-in-file') return `<div class="rc2">${rcRow('Typed, but not in the bank file', '', 'rc-h')}${rcRow(esc(fmtDate(t.date)), rcN(t.amount))}<div class="rc-act">${rcBtn('entry-edit', 'Edit', `data-v="${esc(t.id)}"`)}</div></div>`;
-    return `<div class="rc2">${rcRow(rcTitle(a, k), 'One side only', 'rc-h')}${rcRow(`${esc(fmtDate(t.date))} · ${esc(e ? e.text : '')}`, rcN(t.amount))}<div class="rc-act">${rcBtn('rc-nothere', 'Other account not followed here', `data-v="${esc(t.id)}"`)}</div></div>`;
-  }
-  function reconCard() {
-    const B = book(); const all = B.keys.flatMap((k) => B.month(k).todo.filter((t) => t.kind !== 'classify').map((t) => ({ k, t }))); const from = C.addMonths(B.now, -3); const card = ({ k, t }) => (t.kind === 'gap' || t.kind === 'interest' ? rcGap(k, t) : rcOther(k, t));
-    const fresh = all.filter((x) => x.k >= from).reverse(), old = all.filter((x) => x.k < from).reverse(); const bad = new Set(all.map((x) => x.t.account)); const fine = B.accounts.filter((a) => !bad.has(a.id) && (B.posts(a.id).length || Math.abs(B.balance(a.id, B.today).amount) >= 0.005));
-    const ok = fine.length ? rcMore('rc-fine', `<span class="rc-ok">${icon('check', 'sm')}</span> ${fine.length} account${fine.length === 1 ? ' matches' : 's match'}`, fine.map((a) => { const x = B.balance(a.id, B.today); return rcRow(`${esc(a.name)}${x.confirmed ? ` <span class="muted">confirmed ${esc(fmtDate(x.confirmed))}</span>` : ''}`, rcN(x.amount)); }).join('')) : '';
-    return `<section class="card" id="w-recon"><div class="card-h"><h2>Reconcile</h2>${all.length ? `<span class="sm rc-bad-t">${all.length} to check</span>` : ''}</div>${fresh.map(card).join('')}${old.length ? rcMore('rc-old', `${old.length} from earlier months`, old.map(card).join('')) : ''}${ok}</section>`;
-  }
-  document.addEventListener('click', async (ev) => {
-    const b = ev.target.closest('[data-act^="rc-"]'); if (!b) return; const { a, d, v } = b.dataset;
-    if (b.dataset.act === 'rc-nothere') { const undo = setLine(v, { notHere: true }); toast('Marked as an account not followed here', undo); return; }
-    if (b.dataset.act === 'rc-int') { const id = newId(); putEntry({ id, date: d, amount: +v, to: a, category: 'Other income & refunds', note: 'Interest', explainsGap: true }); changed(); toast('Interest added', () => { dropEntry(id); changed(); }); return; }
-    if (b.dataset.act === 'rc-explain') { const amt = Math.abs(+v); ui.ef = +v < 0 ? { from: a, to: 'out', cat: '', gap: true } : { from: 'out', to: a, cat: '', gap: true }; ui.pre = { amt, date: d }; ui.sheetOpen = true; render(); }
-  });
   // a bank line moved to an account in another currency: how much arrived, and the bank's fee
   const mvLine = (id) => { const l = D.txs.filter((x) => x.id === id); return l.length ? { ...l[0], amt: C.r2(C.sum(l, (x) => x.amt)) } : null; };
   function moveHtml() {
@@ -145,7 +113,6 @@
       <section class="card"><details class="w-ret" data-k="w-walk"${ui.dOpen['w-walk'] ? ' open' : ''}><summary class="card-h"><h2>What changed each month</h2></summary>${wTable(act, walk)}</details></section>
       ${ret ? `<section class="card"><details class="w-ret" data-k="w-ret"${ui.dOpen['w-ret'] ? ' open' : ''}><summary class="card-h"><h2>Investment returns</h2></summary>${ret}</details></section>` : ''}
       ${goalsCard()}
-      ${reconCard()}
       ${(() => { const l = loanCard() + famCard(); return l ? `<div class="grid2 even">${l}</div>` : ''; })()}${balSheetHtml()}${sheetHtml()}${moveHtml()}`;
   }
   after.worth = () => {

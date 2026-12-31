@@ -40,7 +40,7 @@ Storage keys: `ledger` (everything below but the last two), `file/<id>`, `entry/
 - `rules`: [keyword, category, Any | In | Out]. Yours come before the built-in ones.
 - `loans`: name, category, base, asOf.
 - `plan`: income, costs, order, inflation, marginalRate, goals.
-- `settings`: monthStart, firstMonth, usualMonths, bonusAbove, budgetCut, parentsLimit, currencyCategory, categories, buckets, away, rates, closed (each closed month with its lines), lastExport.
+- `settings`: monthStart, firstMonth, usualMonths, bonusAbove, budgetCut, parentsLimit, currencyCategory, categories, buckets, away, rates, closed (each closed month with its lines and every balance), lastExport.
 
 ## The formula
 Balance = last confirmed balance + transactions since, for every account. The type only decides what a difference means: open for cash and deposits, interest to confirm for savings, gain or loss for investments.
@@ -51,10 +51,13 @@ For each month: start + left over - lent + gains + interest + unexplained + exch
 Free spending is everything in Everyday, Lifestyle and Trips, one-offs aside. A month's budget is the median of the last 6 closed months, less the percentage in Settings (10%). It changes only when a month closes. Bills, tax, family support and loans stay outside it. `steering(key)` gives what is left, the even pace and where the month is heading.
 
 ## Closing a month
-A month runs from the 23rd to the 22nd. It closes when its bank files are complete, every line has a category and Reconcile has nothing left. A closed month is locked: it remembers its lines, and a late one counts in the current month, marked with its real month.
+A month runs from the 23rd to the 22nd. It closes when its bank files are complete, every line has a category and Reconcile has nothing left. A closed month is locked: it remembers its lines and balances, and a late one counts in the current month, marked with its real month.
+
+## Reconcile
+On Update. One formula for every account (`checks` in the engine): the balance at the last closed month + what moved since = expected, against the latest balance, typed or from a statement. An older typed balance no longer matters. With no closed month yet, an account starts from its first known balance. For an investment the difference is a market gain. A month closes when each bank or savings account has a matching balance after its last movement; an account you count by hand does not block it.
 
 ## Bank files
-Société Générale, Revolut (consolidated statement) and Trade Republic (transaction export) are read as they are. Any other CSV asks which column is which. The Ledger template holds every account in one file:
+Société Générale, Revolut (consolidated statement) and Trade Republic (transaction export) are read as they are. Any other CSV asks which column is which. Copied lines can be pasted instead of a file. The Ledger template holds every account in one file:
 ```
 date,account,amount,description,currency,balance,category,id
 ```
@@ -84,6 +87,17 @@ create policy "own rows" on public.ledger_kv
 The app then saves every change to Supabase and reloads changes from other devices each time you come back to it. If two devices edit the same thing at once, the last save wins.
 
 **Another backend:** write an object with `init`, `get`, `set`, `list` and `remove` in `storage.js`, and pick it in the `Store` line at the bottom. No page needs to change.
+
+## Version 12.5
+- Reconcile moved from Wealth to Update, between the bank files and closing the month: one row an account, which opens to its lines.
+- It starts from the last closed month. Closing a month now saves every balance, and a typed balance only checks: one typed too early or wrong no longer leaves a difference behind.
+
+## Version 12.4
+- The new Société Générale export (end of 2026) is read: the account comes from its number, the name from the full description.
+- Update has a Paste button. A paste goes through the same reader as a file (`readText`), with or without the title row.
+- Before saving, Update shows the new lines, their categories and the balance after. The engine works them out with the new lines in; the page calculates nothing.
+- A line is already here when its day, its amount and its shop or person match. Two different payments of the same amount on one day are both kept.
+- Transfers and direct debits show the name of the person or company everywhere, so more regular bills are recognised.
 
 ## Version 12.3
 - Over time, Actuals: Left over opens into where it went, account by account, and Metrics opens and closes.

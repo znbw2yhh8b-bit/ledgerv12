@@ -18,7 +18,7 @@
     oneoff: (v) => { if (S.entries[v]) { const e = S.entries[v]; putEntry({ ...e, oneoff: !e.oneoff }); changed(); } else setLine(v, { oneoff: !(S.corrections[v] || {}).oneoff }); },
     'rule-yes': () => { const o = ui.ruleOffer; ui.ruleOffer = null; S.rules.unshift([o.kw, o.cat, 'Any']); setLine(o.id, { category: null }); toast(`Rule added: “${o.kw}” → ${o.cat}`); }, 'rule-no': () => { ui.ruleOffer = null; render(); },
     // Update
-    pick: () => { const f = document.getElementById('file-in'); if (f) f.click(); }, 'upd-m': (v) => { ui.updM = v; render(); }, 'go-recon': () => goFrom('recon'), reopen: (v) => reopenMonth(v), 'pend-clear': () => { ui.pending = []; render(); }, 'pend-save': () => savePending(),
+    paste: () => pasteNow(), pick: () => { const f = document.getElementById('file-in'); if (f) f.click(); }, 'upd-m': (v) => { ui.updM = v; render(); }, 'go-recon': () => go('recon'), reopen: (v) => reopenMonth(v), 'pend-clear': () => { ui.pending = []; render(); }, 'pend-save': () => savePending(),
     'close-go': (v) => { if (!closeInfo(v).can) return; lockMonth(v); toast(`${ML(v, true)} closed`, () => reopenMonth(v)); },
     'del-file': (v) => { if (!armed(v)) return; const f = S.files[v]; dropFile(v); changed(); toast('File deleted', () => { putFile(f); changed(); }); }, 'csv-cancel': () => { ui.csv = null; render(); },
     'csv-ok': () => { const c = ui.csv, map = { ...c.map }; document.querySelectorAll('[data-map]').forEach((el) => { map[el.dataset.map] = +el.value; }); const p = anyCsv(c.parsed, map, c.name, null, document.getElementById('csv-acct').value || null); if (!p) return toast('No dated lines with an amount were found. Check the columns'); ui.pending.push(compare(p)); ui.csv = null; render(); },
@@ -33,6 +33,8 @@
   };
   document.addEventListener('click', (ev) => { const b = ev.target.closest('[data-act]'); if (b && ACT[b.dataset.act]) ACT[b.dataset.act](b.dataset.v, b.dataset); });
   const drop = (ev) => ev.target.closest && ev.target.closest('#drop');
+  // on Update, pasting anywhere outside a field reads what was copied
+  document.addEventListener('paste', (ev) => { const t = ev.target, box = t.id === 'paste-in'; if (ui.view !== 'update' || !ev.clipboardData || (!box && t.closest && t.closest('input, textarea, select'))) return; ev.preventDefault(); readPaste(ev.clipboardData); });
   document.addEventListener('dragover', (ev) => { const d = drop(ev); if (d) { ev.preventDefault(); d.classList.add('over'); } });
   document.addEventListener('dragleave', (ev) => { const d = drop(ev); if (d) d.classList.remove('over'); });
   document.addEventListener('drop', (ev) => { const d = drop(ev); if (!d) return; ev.preventDefault(); d.classList.remove('over'); const fl = [...(ev.dataTransfer ? ev.dataTransfer.files : [])]; if (fl.length) readFiles(fl); });

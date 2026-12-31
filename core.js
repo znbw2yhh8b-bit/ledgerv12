@@ -143,10 +143,10 @@
     return s.split(' ').slice(0, 3).join(' ').slice(0, 30);
   }
   const merchant = (t) => {
-    const de = (t.det || []).find((l) => /^(DE|POUR)\s*:/.test(l));
-    if (de) return de.replace(/^(DE|POUR)\s*:\s*/, '').replace(/\s+/g, ' ').trim();
+    const de = (t.det || []).find((l) => /^(DE|POUR( CPTE DE)?)\s*:/.test(l));
+    if (de) return de.replace(/^(DE|POUR( CPTE DE)?)\s*:\s*/, '').replace(/\s+/g, ' ').trim();
     // bank CSV lines carry the payee inside the description ("PRELEVEMENT EUROPEEN DE: EDF ...", "VIR PERM POUR: LANDLORD"): use it, so they match the PDF lines
-    const inl = /^(?:\d{6}\s+)?(?:PRELEVEMENT EUROPEEN|VIR PERM|VIR EMIS|VIR RECU|VIR INSTANTANE EMIS LOGITEL)\s+(?:DE|POUR)\s*:\s*(.+?)(?=\s+(?:ID|MOTIF|REF|DATE|CHEZ|MANDAT)\s*:|\s+\d\d\s\d\d\s|$)/.exec(t.desc || '');
+    const inl = /^(?:\d{6}\s+)?(?:PRELEVEMENT EUROPEEN|VIR PERM|VIR (?:EUROPEEN |INTL )?EMIS(?: LOGITEL| INTERNET)?|VIR RECU|VIR INST RE|VIR INSTANTANE EMIS LOGITEL)\s+(?:\d+[A-Z]?\s+)?(?:WERO\s+)?(?:DE|POUR(?: CPTE DE)?)\s*:\s*(.+?)(?=\s+(?:ID|MOTIF|REF|DATE|CHEZ|MANDAT)\s*:|\s+\d\d\s\d\d\s|$)/.exec(t.desc || '');
     if (inl) return inl[1].replace(/\s+/g, ' ').trim();
     return t.desc.replace(/^CARTE X\d{4}\s+(TRANSF\s+)?\d\d\/\d\d\s+/, '').replace(/^PRELEVEMENT EUROPEEN \d+\s*/, '').replace(/^\d{6}\s+/, '').trim();
   };
@@ -208,7 +208,7 @@
     }
     if (cell || row.length) { row.push(cell); rows.push(row); }
     const clean = rows.filter((r) => r.some((c) => c.trim()));
-    const header = clean[0].map((h) => h.trim());
+    const bare = clean[0].some((c) => /^\d{4}-\d\d-\d\d|^\d\d[/.]\d\d[/.]\d{2,4}$/.test(c.trim())); if (bare) clean.unshift(clean[0].map((_, i) => `Column ${i + 1}`)); const header = clean[0].map((h) => h.trim());
     const guess = (res) => header.findIndex((h) => res.some((re) => re.test(h)));
     const map = {
       date: guess([/^date$/i, /date op/i, /completed date/i, /^datum$/i, /^date\b/i, /started date/i, /timestamp/i]),
@@ -216,6 +216,7 @@
       amount: guess([/^amount$/i, /^montant$/i, /^betrag$/i, /^value$/i, /amount/i, /montant/i]),
       debit: guess([/^d[ée]bit/i]), credit: guess([/^cr[ée]dit/i]),
     };
+    if (bare) { const has = (re) => header.map((_, i) => i).filter((i) => clean.slice(1).every((r) => re.test(String(r[i] || '').trim()))), len = (i) => sum(clean.slice(1), (r) => String(r[i] || '').length); map.date = [...has(/^(\d{4}-\d\d-\d\d|\d\d[/.]\d\d[/.]\d{2,4})/), -1][0]; map.amount = [...has(/^[-+−]?[\d\s.,]*\d[.,]\d\d\s*€?$/), -1][0]; map.desc = [...header.keys()].filter((i) => i !== map.date && i !== map.amount).sort((x, y) => len(y) - len(x))[0]; if (map.desc == null) map.desc = -1; }
     return { header, rows: clean.slice(1), map, delim };
   }
   function csvToTx(parsed, map, account) {

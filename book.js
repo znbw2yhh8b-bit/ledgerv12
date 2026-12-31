@@ -45,7 +45,7 @@
   // ---------- closing a month: it is locked, and remembers its lines ----------
   const isClosed = (k) => !!(S.settings.closed || {})[k];
   const lastMonth = () => C.addMonths(book().now, -1);
-  function lockMonth(k) { S.settings.closed = { ...(S.settings.closed || {}), [k]: { at: new Date().toISOString(), lines: book().freeze(k) } }; save(); changed(); }
+  function lockMonth(k) { S.settings.closed = { ...(S.settings.closed || {}), [k]: { at: new Date().toISOString(), lines: book().freeze(k), balances: book().closing(k) } }; save(); changed(); }
   function reopenMonth(k) { const c = S.settings.closed[k]; delete S.settings.closed[k]; save(); changed(); toast(`${ML(k, true)} is open again`, () => { S.settings.closed[k] = c; save(); changed(); }); }
 
   // ---------- the forecast: from the last closed month, the rest of its fiscal year (Nov to Oct), then five full years ----------

@@ -270,9 +270,16 @@ a:not([class])::after, a.sm:not(.btn-sm)::after { content: ""; position: absolut
 .steps li.ok b { color: var(--muted); font-weight: var(--fw-med); }
 .drop:hover, .drop.over { border-color: var(--accent); color: var(--accent); }
 .drop b { color: var(--ink); font-size: var(--fs-2); }
-.pend { margin-top: var(--sp-4); display: grid; gap: var(--sp-2h); }
-.pend-l { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
-.pl-h { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
+/* ---------- Update: choose or paste a file, and what is in it ---------- */
+.imp { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+.drop { display: flex; justify-content: center; align-items: center; gap: var(--sp-2h); min-height: calc(var(--sp-7) + var(--sp-4)); padding: var(--sp-3); font: inherit; color: var(--accent); background: var(--surface-2); border: var(--bw) dashed var(--line-2); border-radius: var(--r-card); cursor: pointer; }
+.paste { width: 100%; margin-top: var(--sp-3); padding: var(--sp-3); }
+.pend { margin-top: var(--sp-5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); }
+.pend h3 { margin: 0; }
+.pend-g { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--sp-6); align-items: start; }
+.pend-g .txr:first-child { padding-top: 0; }
+.pend-g .st-l { margin-top: var(--sp-3); border-top: var(--bw) solid var(--line); }
+@media (max-width: 700px) { .pend-g { grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); } }
 .csv { margin-top: var(--sp-4); padding: var(--sp-3); border: var(--bw) solid var(--line); border-radius: var(--r-ctl); display: grid; gap: var(--sp-2h); }
 .chart-w { position: relative; margin-top: var(--sp-2h); min-width: 0; }
 @media (max-width: 560px) {
@@ -305,8 +312,6 @@ a:not([class])::after, a.sm:not(.btn-sm)::after { content: ""; position: absolut
 .sub-h { color: var(--ink-2); white-space: nowrap; }
 .lock { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: grid; place-items: center; }
 
-.drop { display: flex; gap: var(--sp-4); align-items: center; border: var(--bw) dashed var(--line-2); padding: var(--sp-5); cursor: pointer; color: var(--ink-2); background: var(--surface-2); border-radius: var(--r-card); }
-.pend-l li { border-radius: var(--r-ctl); padding: var(--sp-2h) var(--sp-3); border: 0; background: var(--surface-2); }
 #cf-lines { scroll-margin-top: calc(var(--hdr) + 12px); }
 .tx-s { font-size: var(--fs-1); }
 
@@ -541,7 +546,7 @@ a.flag-r { text-decoration: none; }
 .pl-f { width: 70%; background: var(--s1); border-radius: var(--r-bar) var(--r-bar) 0 0; min-height: 1px; }
 .pl-b .axis { font-size: var(--fs-cap); color: var(--muted); white-space: nowrap; }
 .w-kv td:not(.num) { white-space: normal; color: var(--ink-2); }
-.w-kv .mk { display: inline-block; vertical-align: middle; margin-right: var(--sp-1h); }
+.rc-t .mk { display: inline-block; vertical-align: middle; margin-right: var(--sp-1h); }
 .part > .card + .card, .part > section.card ~ section.card { margin-top: var(--sp-4); }
 
 /* forecast: plain type, the shading marks it */
@@ -567,17 +572,6 @@ a.flag-r { text-decoration: none; }
 .lf-row > .sel { width: 100%; min-width: 0; }
 
 /* Reconcile on Wealth: one block per group and ended cycle, accounts open */
-.rc2 { border-top: var(--bw) solid var(--line); padding: var(--sp-3) 0; }
-.rc-r { display: flex; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-1) 0; font-size: var(--fs-2); }
-.rc-r > span:first-child { min-width: 0; overflow-wrap: anywhere; color: var(--ink-2); }
-.rc-r.rc-h { font-weight: var(--fw-semi); }
-.rc-r.rc-h > span:first-child { color: var(--ink); }
-.rc-r.rc-sum { border-top: var(--bw) solid var(--line); }
-.rc-act { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-2); margin-top: var(--sp-2); }
-.rc-lines { flex: 1; }
-.rc-lines[open] { flex-basis: 100%; }
-.rc-lines > summary { justify-content: center; border-radius: var(--r-ctl); background: var(--accent-fill); color: var(--accent-ink); font-weight: var(--fw-semi); }
-.rc-more > summary { font-size: var(--fs-1); color: var(--muted); }
 .w-tc { display: block; font-weight: var(--fw-reg); font-size: var(--fs-micro); }
 
 /* entry sheet: amount, then rows of label and value */
@@ -714,3 +708,21 @@ a.btn-sm { text-decoration: none; }
 .chart .oc-now { opacity: 0.45; }
 .chart .oc-hit { fill: transparent; cursor: pointer; }
 @media (max-width: 700px) { .oc-g { display: block; } .oc-ch { margin-top: var(--sp-4); } .oc-h { flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); } .oc-c { flex-basis: 100%; } .oc-r { width: 100%; flex-direction: row-reverse; justify-content: space-between; } .oc-add { padding: 0; } }
+
+/* ---------- Update: Reconcile ---------- */
+.rc-t .rc-d > td { padding: 0 var(--sp-2h) var(--sp-3) var(--sp-6); text-align: left; white-space: normal; }
+.rc-t .tx { max-height: none; }
+.rc-t .txr { padding: var(--sp-2) 0; }
+.rc-t .tx-n, .rc-t .tx-a { font-size: var(--fs-1); font-weight: var(--fw-reg); }
+.rc-t .rc-sum { border-top: var(--rule-total); }
+.rc-t .rc-sum .tx-n, .rc-t .rc-sum .tx-a { font-weight: var(--fw-semi); }
+.tx.rc-o .txr { grid-template-columns: 52px minmax(0, 1fr) auto auto; column-gap: var(--sp-4); }
+@media (max-width: 700px) {
+  .ot-w .rc-t { width: 100%; }
+  .ot-w .rc-t .tm-l, .rc-t th, .rc-t td { min-width: 0; }
+  .rc-t th, .rc-t td { padding-left: var(--sp-2); padding-right: var(--sp-2); }
+  .rc-t .rc-w { display: none; }
+  .rc-t .rc-d > td { padding-left: 0; }
+  .tx.rc-o .txr { grid-template-columns: 52px minmax(0, 1fr) auto; grid-template-areas: 'd m a' '. b b'; column-gap: var(--sp-2h); }
+  .rc-o .rc-b { grid-area: b; justify-self: end; }
+}

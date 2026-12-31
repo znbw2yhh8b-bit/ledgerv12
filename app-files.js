@@ -62,10 +62,12 @@
     const out = []; if (lines.length) out.push({ name, bank: 'Trade Republic', account: bankAccount('Trade Republic'), reader: 'TR', full: true, ...period(lines), opening: 0, closing: C.r2(C.sum(lines, (t) => t.amount)), lines });
     const a = S.accounts.find((x) => (x.categories || []).includes('PEA & investments')); if (pea.to && pea.price && a) out.push({ name, account: a.id, to: pea.to, closing: C.r2(pea.units * pea.price + pea.cash) }); return out.length ? out : null;
   }
-  // Société Générale export: a few lines about the account, then its columns; no balance
+  // Société Générale export, no balance. The old one: a few lines about the account, then its columns. The new one (end of 2026): the columns at once, with the account number and the full description on each row
   function sgCsv(text, name) {
     const L = text.replace(/^\uFEFF/, '').split(/\r?\n/), hi = L.findIndex((l) => /date/i.test(l) && /(libell|montant|d[ée]bit|cr[ée]dit)/i.test(l)); if (hi < 0) return null;
-    const parsed = C.parseCSV(L.slice(hi).join('\n')), di = parsed.header.findIndex((h) => /d[ée]tail/i.test(h)), detail = {}; if (di >= 0) parsed.rows.forEach((r) => { const d = (r[di] || '').trim(), t = (r[parsed.map.desc] || '').trim(); if (d && d !== t) detail[t] = d.slice(0, 200); });
+    const parsed = C.parseCSV(L.slice(hi).join('\n')), at = (re) => parsed.header.findIndex((h) => re.test(h)), full = at(/libell. complet/i), num = at(/num.*compte/i);
+    if (full >= 0) { parsed.map.desc = full; parsed.rows.forEach((r) => { r[full] = String(r[full] || '').replace(/\s+/g, ' ').trim(); }); const n = num < 0 ? '' : String((parsed.rows[0] || [])[num] || '').trim(), a = n && S.accounts.find((x) => x.number && n.endsWith(x.number)); return anyCsv(parsed, parsed.map, name, 'Société Générale', a ? a.id : bankAccount('Société Générale')); }
+    const di = parsed.header.findIndex((h) => /d[ée]tail/i.test(h)), detail = {}; if (di >= 0) parsed.rows.forEach((r) => { const d = (r[di] || '').trim(), t = (r[parsed.map.desc] || '').trim(); if (d && d !== t) detail[t] = d.slice(0, 200); });
     return anyCsv(parsed, parsed.map, name, 'Société Générale', bankAccount('Société Générale'), detail);
   }
   // any CSV with a date, a description and an amount (or debit and credit)
@@ -88,29 +90,37 @@
     });
     return out;
   }
+  // rows of the new Société Générale export copied without their title row
+  const SG_ROW = /^"?\d\d\/\d\d\/\d{4}"?[;\t]"?\d\d\/\d\d\/\d{4}"?[;\t]"?\d{8,}"?[;\t]/, SG_HEAD = ['Date transaction', 'Date comptabilisation', 'Num Compte', 'Libellé Compte', 'Libellé opération', 'Libellé complet', 'Catégorie', 'Sous-Catégorie', 'Montant', 'Pointée'];
   function readCsv(text, name) {
+    if (!/libell/i.test(text.slice(0, 1500))) { const l = text.split(/\r?\n/).filter((x) => SG_ROW.test(x)); if (l.length) text = [SG_HEAD.join(l[0].includes(';') ? ';' : '\t')].concat(l).join('\n'); }
     if (TEMPLATE.test(text.slice(0, 200))) return templateCsv(text, name); const head = text.slice(0, 1500);
     if (/Current Accounts Transaction Statements/.test(text.slice(0, 20000))) { const x = revConsolidatedCsv(text, name); if (x) return x; } if (/account_type/.test(head) && /transaction_id/.test(head)) { const x = trExportCsv(text, name); if (x) return x; }
     const ownDates = /started date|completed date/i.test(head); if (!ownDates && /d[ée]tail de l|date de l.op|libell/i.test(head)) { const x = sgCsv(text, name); if (x) return x; }
     const parsed = C.parseCSV(text), bank = ownDates ? 'Revolut' : /fortuneo/i.test(parsed.header.join() + name) ? 'Fortuneo' : /trade.?republic/i.test(name) ? 'Trade Republic' : null; const x = bank && anyCsv(parsed, parsed.map, name, bank, bankAccount(bank)); if (x) return x;
+    if (parsed.header.length < 2 || !parsed.rows.length) return { name, error: 'No bank lines found' };
     ui.csv = { name, parsed, map: parsed.map, account: bank ? bankAccount(bank) : null }; return null;
   }
-  // which lines are new: same id, or same day, amount and first letters as one already here
+  // which lines are new. A line is already here when the id is the same, or the day, the amount and the shop or person are: a bank writes the same payment differently from one export to the next. One line here answers for one line of the file
   function compare(p) {
-    if (p.error || !p.lines) return p; const old = p.account ? linesOf(p.account) : []; const sign = (t) => `${t.date}|${C.r2(t.amount)}|${String(t.text || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10)}`; const ids = new Set(old.map((t) => t.id)), pool = {}; old.forEach((t) => { const k = sign(t); pool[k] = (pool[k] || 0) + 1; });
-    const fresh = p.lines.filter((t) => { const k = sign(t), here = pool[k] > 0; if (here) pool[k]--; return !here && !ids.has(t.id); }); const out = { ...p, fresh: fresh.length, dupes: p.lines.length - fresh.length };
+    if (p.error || !p.lines) return p; const plain = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), who = (t) => plain(C.merchant({ desc: t.text || '', det: t.details })) || plain(t.text), all = (t) => plain([t.text].concat(t.details || []).join(' ')), starts = (a, b) => a.startsWith(b) || b.startsWith(a);
+    const old = p.account ? linesOf(p.account).concat(p.full ? [] : ui.pending.filter((x) => x.lines && x.account === p.account).flatMap((x) => x.lines)) : [], ids = new Set(old.map((t) => t.id)), days = {}; old.forEach((t) => { const k = `${t.date}|${C.r2(t.amount)}`; (days[k] = days[k] || []).push(t); });
+    const take = (t, same) => { const l = days[`${t.date}|${C.r2(t.amount)}`] || [], i = l.findIndex((o) => same(o, t)); if (i >= 0) l.splice(i, 1); return i >= 0; };
+    const left = p.lines.filter((t) => !take(t, (o) => o.id === t.id || starts(all(o), all(t)))), fresh = left.filter((t) => !take(t, (o) => starts(who(o), who(t))) && !ids.has(t.id)); const out = { ...p, newIds: fresh.map((t) => t.id), fresh: fresh.length, dupes: p.lines.length - fresh.length };
     // the closing balance less every line of the file must be the closing balance of the file before
     const prev = Object.values(S.files).filter((f) => f.account === p.account && f.closing != null && f.to < p.from).sort((a, b) => b.to.localeCompare(a.to))[0]; if (p.closing != null && prev) { const g = C.r2(p.closing - C.sum(p.lines, (t) => t.amount) - prev.closing); if (Math.abs(g) >= 0.01) out.gap = g; }
     if (!p.full) out.lines = fresh; if (!out.lines.length && p.closing == null) return { name: p.name, error: `Nothing new: its ${p.lines.length} lines are already in` }; return out;
   }
+  // every file and every paste goes through here
+  function readText(text, name) { let got; try { got = readCsv(text, name); } catch (e) { console.error(e); got = { name, error: 'Could not read this: ' + ((e && e.message) || e) }; } if (got) [].concat(got).forEach((p) => ui.pending.push(compare(p))); }
+  const showPending = () => { ui.busy = null; render(); setTimeout(() => { const p = document.querySelector('.pend, .csv'); if (p) p.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60); };
   async function readFiles(files) {
-    for (const f of files) {
-      ui.busy = f.name; render(); let got;
-      try { got = /\.csv$/i.test(f.name) || f.type === 'text/csv' ? readCsv(decodeBuf(await f.arrayBuffer()), f.name) : { name: f.name, error: 'Only CSV files can be read. Download the CSV from your bank' }; } catch (e) { console.error(e); got = { name: f.name, error: 'Could not read this file: ' + ((e && e.message) || e) }; }
-      if (got) ui.pending.push(...[].concat(got).map(compare));
-    }
-    ui.busy = null; render(); setTimeout(() => { const p = document.querySelector('.pend, .csv'); if (p) p.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60);
+    for (const f of files) { ui.busy = f.name; render(); if (/\.csv$/i.test(f.name) || /^text\//.test(f.type)) readText(decodeBuf(await f.arrayBuffer()), f.name); else ui.pending.push({ name: f.name, error: 'Only CSV files can be read. Download the CSV from your bank' }); }
+    showPending();
   }
+  // what was copied: a file, or lines of text. When the browser does not hand it over, a box opens to paste into
+  function readPaste(data) { const files = [...(data.files || [])]; ui.pasteBox = false; if (files.length) return readFiles(files); const text = data.getData('text/plain'); if (text.trim()) readText(text, 'Pasted lines'); showPending(); }
+  async function pasteNow() { let text = ''; try { text = await navigator.clipboard.readText(); } catch (e) { /* not allowed, or nothing to read as text */ } if (text.trim()) { ui.pasteBox = false; readText(text, 'Pasted lines'); showPending(); return; } ui.pasteBox = true; render(); const b = document.getElementById('paste-in'); if (b) b.focus(); }
   // a new account; one that a category pays into takes that category, and the first cash account is the main one
   const PAYS = [['Livret A', /livret a/i], ['LDDS', /ldds/i], ['PEA & investments', /\bpea\b/i], ['Spent via Revolut', /revolut/i], ['Spent via Trade Republic', /^trade republic/i]];
   function addAccount(a) { const own = PAYS.filter(([c, re]) => re.test(a.name) && !S.accounts.some((x) => (x.categories || []).includes(c))).map(([c]) => c); const x = { id: 'a' + uid8(), currency: 'EUR', ...a, ...(own.length ? { categories: own } : {}) }; if (x.type === 'cash' && !S.accounts.some((y) => y.main)) x.main = true; S.accounts.push(x); return x.id; }
@@ -119,7 +129,7 @@
   async function savePending() {
     const list = ui.pending.filter((p) => !p.error); let last = null;
     for (const p of list) {
-      if (!p.lines) { setBalance(p.account, p.to, p.closing); continue; } const { bank, full, fresh, dupes, gap, ...f } = p; if (!f.account) f.account = bankAccount(bank) || addAccount({ name: bank || 'New account', type: 'cash', bank }); f.id = `${f.account}_${f.from}_${f.to}_${f.reader.toLowerCase()}`;
+      if (!p.lines) { setBalance(p.account, p.to, p.closing); continue; } const { bank, full, newIds, fresh, dupes, gap, ...f } = p; if (!f.account) f.account = bankAccount(bank) || addAccount({ name: bank || 'New account', type: 'cash', bank }); f.id = `${f.account}_${f.from}_${f.to}_${f.reader.toLowerCase()}`;
       // a full export replaces the days it covers in every file it overlaps; what lies before or after stays
       if (full) for (const o of Object.values(S.files).filter((x) => x.account === f.account && x.id !== f.id && x.to >= f.from && x.from <= f.to)) {
         const cut = (t) => t.date >= f.from && t.date <= f.to; moveChoices(o.lines.filter(cut), f.lines); await dropFile(o.id);

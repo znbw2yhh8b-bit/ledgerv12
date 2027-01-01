@@ -59,7 +59,7 @@
     const b = ev.target.closest('[data-act]'); if (!b) return; const act = b.dataset.act, v = b.dataset.v;
     if (act === 'e-count') { keepTyped(); efState().oneoff = !!v; render(); }
     else if (act === 'entry-edit') openEdit(v);
-    else if (act === 'entry-del') { if (ui.armed !== v) { ui.armed = v; render(); return; } ui.armed = null; const e = S.entries[v]; if (!e) return; dropEntry(v); changed(); toast('Entry deleted', () => { putEntry(e); changed(); }); }
+    else if (act === 'entry-del') { if (ui.armed !== v) { ui.armed = v; render(); return; } ui.armed = null; const e = S.entries[v]; if (!e) return; dropEntry(v); ui.sheetOpen = false; ui.pre = null; ui.ef = null; changed(); toast('Entry deleted', () => { putEntry(e); changed(); }); }
     else if (act === 'focus-add') { ui.sheetOpen = true; ui.sheetFocus = true; render(); }
-    else if (act === 'sheet-close') { if ((ui.pre || {}).edit || (ui.ef || {}).gap) ui.ef = null; ui.pre = null; ui.sheetOpen = false; render(); }
+    else if (act === 'sheet-close') { if ((ui.pre || {}).edit || (ui.ef || {}).gap) ui.ef = null; ui.pre = null; ui.armed = null; ui.sheetOpen = false; render(); }
   });

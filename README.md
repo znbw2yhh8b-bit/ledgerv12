@@ -51,7 +51,7 @@ For each month: start + left over - lent + gains + interest + unexplained + exch
 Free spending is everything in Everyday, Lifestyle and Trips, one-offs aside. A month's budget is the median of the last 6 closed months, less the percentage in Settings (10%). It changes only when a month closes. Bills, tax, family support and loans stay outside it. `steering(key)` gives what is left, the even pace and where the month is heading.
 
 ## Closing a month
-A month runs from the 23rd to the 22nd. It closes when its bank files are complete, every line has a category and Reconcile has nothing left. A closed month is locked: it remembers its lines and balances, and a late one counts in the current month, marked with its real month.
+A month runs from the 23rd to the 22nd. It closes when its bank files are complete, every line has a category and Reconcile has nothing left. A closed month is locked: it remembers its lines and balances, and a late one from the last 3 days before the current month counts in it, marked with its real month.
 
 ## Reconcile
 On Update. One formula for every account (`checks` in the engine): the balance at the last closed month + what moved since = expected, against the latest balance, typed or from a statement. An older typed balance no longer matters. With no closed month yet, an account starts from its first known balance. For an investment the difference is a market gain. A month closes when each bank or savings account has a matching balance after its last movement; an account you count by hand does not block it.
@@ -87,6 +87,14 @@ create policy "own rows" on public.ledger_kv
 The app then saves every change to Supabase and reloads changes from other devices each time you come back to it. If two devices edit the same thing at once, the last save wins.
 
 **Another backend:** write an object with `init`, `get`, `set`, `list` and `remove` in `storage.js`, and pick it in the `Store` line at the bottom. No page needs to change.
+
+## Version 12.8
+- Month: Statement and Metrics come before Day to day.
+- Transactions: search and one Filters button. The sheet has the period, category, account, kind of line, direction, amount and order; what is on shows above the list. It replaces the three menus and the three boxes.
+- Tap a line to edit it. A bank line keeps its amount, date and account; an entry you typed changes entirely or goes; a closed month only reads. It replaces the small buttons on each line.
+- Import: a line of a closed month that is not found here is left out and listed, with Reopen. Only the last 3 days of the month closed last still count in the current one. Nothing old moves the current month.
+- Import: each file shows its account, and you can change it. An account number the app does not know is a new account, with its name, type, first day and balance. It starts on the first open day; what came before stays out.
+- A balance typed before that day's movements counts as the balance of the evening before, so Reconcile no longer shows a difference for it.
 
 ## Version 12.7
 - Forecast is a page: Result (chart, goals, by year) and Assumptions. It replaces the Assumptions page and the Forecast view of Over time.

@@ -160,8 +160,6 @@ button { font: inherit; }
 .btn-icon:hover:not(:disabled) { background: var(--seg-bg); }
 .btn-x { display: inline-grid; place-items: center; min-width: var(--tap); min-height: var(--tap); padding: 0; border: 0; border-radius: var(--r-ctl); background: none; color: var(--muted); font-size: var(--fs-1); cursor: pointer; }
 .btn-x:hover:not(:disabled) { color: var(--bad); background: var(--bad-soft); }
-.btn-x.flag:hover, .btn-x.flag.on-flag { color: var(--accent); background: var(--accent-soft); }
-.flag-sp { display: inline-block; width: var(--tap); }
 
 /* ---------- inputs and selects: 44 px, filled ---------- */
 .inp, .sel { font: inherit; font-size: var(--fs-2); line-height: var(--lh-tight); min-height: var(--tap); padding: 0 var(--sp-3); color: var(--ink); min-width: 0; border: var(--bw) solid var(--field); background-color: var(--card); border-radius: var(--r-ctl); }
@@ -246,18 +244,15 @@ a:not([class])::after, a.sm:not(.btn-sm)::after { content: ""; position: absolut
 
 .tx { list-style: none; margin: 0; padding: 0; max-height: 70vh; overflow-y: auto; }
 .tx.nl { max-height: none; }
-.txr { display: grid; grid-template-columns: 52px minmax(0, 1fr) 11em 6.5em 132px; gap: var(--sp-2h); align-items: center; padding: var(--sp-2h) var(--sp-hair); border-top: var(--bw) solid var(--line); }
+.txr { display: grid; grid-template-columns: 52px minmax(0, 1fr) 11em 6.5em; gap: var(--sp-2h); align-items: center; padding: var(--sp-2h) var(--sp-hair); border-top: var(--bw) solid var(--line); }
 .tx > li:first-child { border-top: 0; }
-.tx-x { display: flex; justify-content: flex-end; align-items: center; }
-.btn-x.edit:hover:not(:disabled) { color: var(--accent); background: var(--accent-soft); }
 .txr.todo { background: var(--warn-soft); }
 .tx-d { font-size: var(--fs-1); color: var(--muted); }
 .tx-n { font-weight: var(--fw-semi); font-size: var(--fs-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tx-s { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tx-a { font-weight: var(--fw-semi); font-size: var(--fs-2); display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--sp-1); }
 @media (max-width: 560px) {
-  .txr { grid-template-columns: 44px minmax(0, 1fr) auto; grid-template-areas: 'd m a' '. s x'; row-gap: var(--sp-1h); }
-  .tx-x { grid-area: x; }
+  .txr { grid-template-columns: 52px minmax(0, 1fr) auto; grid-template-areas: 'd m a' '. s s'; row-gap: var(--sp-1h); }
   .tx-d { grid-area: d; }
   .tx-m { grid-area: m; }
   .tx-a { grid-area: a; }
@@ -303,7 +298,6 @@ a:not([class])::after, a.sm:not(.btn-sm)::after { content: ""; position: absolut
 .sm-inp { font-size: var(--fs-1); padding: var(--sp-1) var(--sp-2); width: 7em; }
 
 .tx-mh { position: sticky; top: 0; z-index: 1; background: var(--surface-2); font-size: var(--fs-1); letter-spacing: var(--track-label); color: var(--muted); font-weight: var(--fw-semi); padding: var(--sp-1h) var(--sp-1); }
-.lines-tot { margin: calc(-1 * var(--sp-1)) 0 var(--sp-1h); }
 
 .tx.due .txr { grid-template-columns: 52px minmax(0, 1fr) auto; }
 @media (max-width: 560px) {
@@ -552,8 +546,8 @@ a.flag-r { text-decoration: none; }
 .st-due > summary b { margin-left: auto; }
 .st-due .tx.due { margin: 0 0 var(--sp-1); }
 .st-l li .neg { color: var(--bad); }
-.lf-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); margin: var(--sp-2) 0 var(--sp-1); }
-.lf-row > .sel { width: 100%; min-width: 0; }
+.lf-row { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-2); }
+.lf-row > .search { flex: 1; min-width: 0; margin: 0; }
 
 /* Reconcile on Wealth: one block per group and ended cycle, accounts open */
 .w-tc { display: block; font-weight: var(--fw-reg); font-size: var(--fs-micro); }
@@ -707,3 +701,8 @@ a.btn-sm { text-decoration: none; }
   .tx.rc-o .txr { grid-template-columns: 52px minmax(0, 1fr) auto; grid-template-areas: 'd m a' '. b b'; column-gap: var(--sp-2h); }
   .rc-o .rc-b { grid-area: b; justify-self: end; }
 }
+
+.ln-d { overflow-wrap: anywhere; margin: var(--sp-3) 0; }
+.er-v > span { text-align: right; }
+.pend .er-list { margin: var(--sp-2) 0 var(--sp-3); max-width: 560px; }
+@media (max-width: 560px) { .txr > .tx-c { grid-area: s; } }

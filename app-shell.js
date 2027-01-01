@@ -28,7 +28,7 @@
   const uid8 = () => Math.random().toString(36).slice(2, 10);
 
   // ---------- icons ----------
-  const ICON = { paste: 'M9 4H6v17h12V4h-3M9 2.5h6v4H9z',
+  const ICON = { filter: 'M4 6h16M7 12h10M10 18h4', paste: 'M9 4H6v17h12V4h-3M9 2.5h6v4H9z',
     doc: 'M7 3h7l5 5v13H7z M14 3v5h5', pen: 'M4 20l4-1 11-11-3-3L5 16z', alert: 'M12 4l9 16H3z M12 10v4 M12 17v.5', check: 'M5 12.5l4.5 4.5L19 7.5',
     tag: 'M3 12V4h8l10 10-8 8z M7.5 7.5h.01', up: 'M4 17l6-6 4 4 6-7 M14 8h6v6', save: 'M12 3v12 M7 10l5 5 5-5 M5 21h14', card: 'M3 6h18v12H3z M3 10h18',
     repeat: 'M17 2l3 3-3 3 M4 11V9a4 4 0 0 1 4-4h12 M7 22l-3-3 3-3 M20 13v2a4 4 0 0 1-4 4H4', big: 'M12 3v18 M16 7.5C15 6 13.6 5.5 12 5.5c-2.2 0-3.8 1.1-3.8 2.8 0 4 7.8 2.3 7.8 6.6 0 1.8-1.7 3.1-4 3.1-1.8 0-3.3-.7-4.2-2',
@@ -56,11 +56,11 @@
   // S = { accounts, balances, rules, corrections, loans, plan, settings, files, entries } (README, "Saved data")
   const emptyData = () => ({ schemaVersion: 2, accounts: [], balances: [], rules: [], corrections: {}, loans: [], plan: { income: [], costs: [], order: [], inflation: 0.02, marginalRate: 0.3, goals: [] }, settings: { monthStart: 23, usualMonths: 6, categories: [], buckets: {}, closed: {} }, files: {}, entries: {} });
   let S = emptyData(), D = null;
-  const ui = { dOpen: {}, view: 'report', month: null, cat: null, bucket: null, q: '', onlyTodo: false, pending: [], csv: null, armed: null, ruleOffer: null, busy: null };
+  const ui = { dOpen: {}, view: 'report', month: null, cat: null, bucket: null, q: '', pending: [], csv: null, armed: null, ruleOffer: null, busy: null };
 
   // ---------- saving: every read and write goes through Store (storage.js) ----------
   // keys: ledger (everything but the two below), file/<id> (one bank file with its lines), entry/<id> (one typed entry), safety/* (copies taken before an import or an update)
-  const APP_VERSION = '12.7', SCHEMA = 2, SAFE = 'safety/', BEFORE_IMPORT = SAFE + 'before-import', BEFORE_12 = SAFE + 'before-12';
+  const APP_VERSION = '12.8', SCHEMA = 2, SAFE = 'safety/', BEFORE_IMPORT = SAFE + 'before-import', BEFORE_12 = SAFE + 'before-12';
   let sync = 'starting', loaded = false, timer = 0, writing = false, dirty = false; // nothing is written before the saved data has loaded
   const ONLINE = () => Store.backend !== 'local';
   function setSync(x) { const prev = sync; sync = x; ['sync', 'sync-side'].forEach((id) => { const el = document.getElementById(id); if (el) el.outerHTML = syncPill(id === 'sync-side'); }); if (x !== prev && x === 'error') toast('Last save failed'); }

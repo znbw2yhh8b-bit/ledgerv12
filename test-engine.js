@@ -73,7 +73,8 @@ test('32. the check: last closed balance + what moved = expected, against the la
   const first = E.build(facts({ files: f, transactions: tx, corrections: move, balances: open }), '2026-12-10'), closed = { [N]: { lines: first.freeze(N), balances: first.closing(N) } }; eq(first.closing(N).sg, 900); eq(first.closing(N).la, 500);
   const go = (more) => run({ files: f, transactions: tx, corrections: move, settings: { monthStart: 23, closed }, balances: open.concat(more) }), of = (b, id) => b.checks().find((c) => c.account === id), typed = (date, amount) => ({ account: 'la', date, amount });
   let c = of(go([]), 'la'); eq(c.start.amount, 500); assert.ok(c.start.closed); eq(c.expected, 1000); assert.strictEqual(c.latest, null);
-  c = of(go([typed('2026-11-25', 500)]), 'la'); eq(c.off, -200); // typed before the money arrived
+  c = of(go([typed('2026-11-25', 500)]), 'la'); eq(c.off, 0); assert.strictEqual(c.latest.date, '2026-11-24'); eq(go([typed('2026-11-25', 500)]).balance('la', '2026-11-25').amount, 700); // typed in the morning, before the money arrived
+  c = of(go([typed('2026-11-26', 500)]), 'la'); eq(c.off, -200); // a day later it should be there
   c = of(go([typed('2026-11-25', 500), typed('2026-12-05', 1000)]), 'la'); eq(c.off, 0); assert.ok(!kinds(go([typed('2026-11-25', 500), typed('2026-12-05', 1000)]), '2026-12').some((k) => k === 'interest'));
   c = of(go([typed('2026-11-25', 500), typed('2026-12-05', 990.5)]), 'la'); eq(c.off, -9.5); eq(go([typed('2026-12-05', 990.5)]).balance('la', '2026-12-10').amount, 990.5);
   c = of(go([{ account: 'sg', date: '2026-12-01', amount: 430 }]), 'sg'); eq(c.expected, 400); eq(c.off, 30); });
@@ -104,4 +105,7 @@ test('39. bills to come, and the lowest cash before the next pay', () => {
   const low = b.lowestCash(k), S = b.steering(k); assert.strictEqual(low.date, '2026-12-27'); eq(low.amount, v - 1000 - S.perDay * 21 - 5 * S.budget / S.n);
   eq(go('2026-11-27').lowestCash(k).amount, low.amount, 'a pay not in the file yet counts as received'); eq(go('2026-11-30', [line('x', 'sg', '2026-11-29', -1000, 'Rent', { text: 'VIR PERM POUR: LANDLORD' })]).bills(k).total, 0); });
 test('40. months of cushion: savings accounts over the costs of a usual month', () => { const tx = ['2026-09', '2026-10'].map((m, i) => line('g' + i, 'sg', m + '-02', -500, 'Rent')); const b = run({ transactions: tx, files: [file('sg', '2026-08-23', '2026-11-22', 3000, null), file('rev', '2026-08-23', '2026-11-22', 100, null)] }); eq(b.period([N]).metrics.cushion, 10); eq(b.period(['2026-10', N], true).metrics.cushion, 10); });
+test('41. a balance typed before that day\'s movements is the one of the evening before, also when the bank file covers the day; a real difference stays', () => {
+  const tx = [line('a', 'sg', '2026-11-10', -40, 'Groceries'), line('b', 'sg', '2026-11-20', -30, 'Groceries')], go = (amount) => run({ files: [file('sg', '2026-10-23', '2026-11-22', 1000, null), file('rev', '2026-10-23', '2026-11-22', 100, null)], transactions: tx, balances: [{ account: 'sg', date: '2026-11-20', amount }] }, '2026-11-22'), c = (b) => b.checks().find((x) => x.account === 'sg');
+  eq(c(go(960)).off, 0); eq(c(go(930)).off, 0); eq(c(go(900)).off, -30); eq(go(960).balance('sg', '2026-11-22').amount, 930); });
 console.log(`ok: ${n} engine rules`);

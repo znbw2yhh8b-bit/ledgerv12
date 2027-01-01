@@ -130,6 +130,8 @@
       // after the starting point only the latest balance counts, typed or from a statement: the ones in between are neither a new start nor a difference of their own. A market value is a value, so each one stays
       if (GAP[a.type] !== 'gain' && l.length) { const from = startDay && l[0].date <= startDay ? startDay : l[0].date; l = l.filter((x, i) => x.date <= from || i === l.length - 1); }
       l.forEach((x, i) => { if (!i) { x.expected = null; x.gap = 0; return; } x.since = l[i - 1].date; x.expected = r2(l[i - 1].amount + moved(a.id, x.since, x.date)); x.gap = r2(x.amount - x.expected);
+        // typed in the morning, before that day's movements: it is the balance of the evening before
+        if (x.source === 'typed' && Math.abs(x.gap) >= CENT && x.since < dayAdd(x.date, -1)) { const eve = dayAdd(x.date, -1), v = r2(l[i - 1].amount + moved(a.id, x.since, eve)); if (same(x.amount, v)) { x.date = eve; x.expected = v; x.gap = 0; } }
         // a typed whole number within half a euro is the same balance, rounded
         if (x.source === 'typed' && GAP[a.type] !== 'gain' && Number.isInteger(x.amount) && Math.abs(x.gap) <= 0.5) { x.typed = x.amount; x.amount = x.expected; x.gap = 0; } });
       anchors.set(a.id, l);
@@ -141,6 +143,7 @@
       return { amount: r2(moved(id, '', day)), confirmed: null, estimated: true };
     }
     const value = (id, day) => eur(id, balance(id, day).amount, day); const netWorth = (day) => r2(sum(accounts, (a) => value(a.id, day)));
+    ignored.forEach((b, i) => { const eve = dayAdd(b.date, -1); if (!same(b.amount, balance(b.account, b.date).amount) && same(b.amount, balance(b.account, eve).amount)) ignored[i] = { ...b, date: eve }; });
     ignored.forEach((b) => { b = { ...b, expected: balance(b.account, b.date).amount }; if (!same(b.amount, b.expected) && !(Number.isInteger(b.amount) && Math.abs(b.amount - b.expected) <= 0.5)) problems.push({ kind: 'typed-differs', account: b.account, date: b.date, typed: b.amount, bank: b.expected }); });
 
     // ---------- 6. months ----------

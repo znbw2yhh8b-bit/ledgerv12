@@ -66,7 +66,7 @@
   function sgCsv(text, name) {
     const L = text.replace(/^\uFEFF/, '').split(/\r?\n/), hi = L.findIndex((l) => /date/i.test(l) && /(libell|montant|d[ée]bit|cr[ée]dit)/i.test(l)); if (hi < 0) return null;
     const parsed = C.parseCSV(L.slice(hi).join('\n')), at = (re) => parsed.header.findIndex((h) => re.test(h)), full = at(/libell. complet/i), num = at(/num.*compte/i);
-    if (full >= 0) { parsed.map.desc = full; parsed.rows.forEach((r) => { r[full] = String(r[full] || '').replace(/\s+/g, ' ').trim(); }); const n = num < 0 ? '' : String((parsed.rows[0] || [])[num] || '').trim(), a = n && S.accounts.find((x) => x.number && n.endsWith(x.number)); return anyCsv(parsed, parsed.map, name, 'Société Générale', a ? a.id : bankAccount('Société Générale')); }
+    if (full >= 0) { parsed.map.desc = full; parsed.rows.forEach((r) => { r[full] = String(r[full] || '').replace(/\s+/g, ' ').trim(); }); const n = num < 0 ? '' : String((parsed.rows[0] || [])[num] || '').trim(), a = n && S.accounts.find((x) => x.number && n.endsWith(x.number)); const main = acc(bankAccount('Société Générale')), to = a ? a.id : n && main.number ? null : main.id || null, x = anyCsv(parsed, parsed.map, name, 'Société Générale', to); return x && !to && n ? { ...x, number: n.slice(-4) } : x; }
     const di = parsed.header.findIndex((h) => /d[ée]tail/i.test(h)), detail = {}; if (di >= 0) parsed.rows.forEach((r) => { const d = (r[di] || '').trim(), t = (r[parsed.map.desc] || '').trim(); if (d && d !== t) detail[t] = d.slice(0, 200); });
     return anyCsv(parsed, parsed.map, name, 'Société Générale', bankAccount('Société Générale'), detail);
   }
@@ -102,15 +102,20 @@
     ui.csv = { name, parsed, map: parsed.map, account: bank ? bankAccount(bank) : null }; return null;
   }
   // which lines are new. A line is already here when the id is the same, or the day, the amount and the shop or person are: a bank writes the same payment differently from one export to the next. One line here answers for one line of the file
-  function compare(p) {
-    if (p.error || !p.lines) return p; const plain = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), who = (t) => plain(C.merchant({ desc: t.text || '', det: t.details })) || plain(t.text), all = (t) => plain([t.text].concat(t.details || []).join(' ')), starts = (a, b) => a.startsWith(b) || b.startsWith(a);
-    const old = p.account ? linesOf(p.account).concat(p.full ? [] : ui.pending.filter((x) => x.lines && x.account === p.account).flatMap((x) => x.lines)) : [], ids = new Set(old.map((t) => t.id)), days = {}; old.forEach((t) => { const k = `${t.date}|${C.r2(t.amount)}`; (days[k] = days[k] || []).push(t); });
+  // a line of a closed month that is not found is old: it stays out, unless it is from the last days of the month closed last. Nothing old moves the current month
+  const LATE_DAYS = 3, firstOpen = () => { const last = Object.keys(S.settings.closed || {}).sort().pop(); return last ? C.dayAdd(C.monthRange(last, S.settings.monthStart).to, 1) : null; };
+  function compare(src) {
+    const p = src.src || src, pick = src.pick || {}; if (p.error || !p.lines) return p; const account = pick.account === 'new' ? null : pick.account || p.account, plain = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), who = (t) => plain(C.merchant({ desc: t.text || '', det: t.details })) || plain(t.text), all = (t) => plain([t.text].concat(t.details || []).join(' ')), starts = (a, b) => a.startsWith(b) || b.startsWith(a);
+    const start = account ? acc(account).since || null : pick.start || firstOpen() || p.from, cut = start ? p.lines.filter((t) => t.date >= start) : p.lines;
+    const old = account ? linesOf(account).concat(p.full ? [] : ui.pending.filter((x) => x !== src && x.lines && x.account === account).flatMap((x) => x.lines)) : [], ids = new Set(old.map((t) => t.id)), days = {}; old.forEach((t) => { const k = `${t.date}|${C.r2(t.amount)}`; (days[k] = days[k] || []).push(t); });
     const take = (t, same) => { const l = days[`${t.date}|${C.r2(t.amount)}`] || [], i = l.findIndex((o) => same(o, t)); if (i >= 0) l.splice(i, 1); return i >= 0; };
-    const left = p.lines.filter((t) => !take(t, (o) => o.id === t.id || starts(all(o), all(t)))), fresh = left.filter((t) => !take(t, (o) => starts(who(o), who(t))) && !ids.has(t.id)); const out = { ...p, newIds: fresh.map((t) => t.id), fresh: fresh.length, dupes: p.lines.length - fresh.length };
-    // the closing balance less every line of the file must be the closing balance of the file before
-    const prev = Object.values(S.files).filter((f) => f.account === p.account && f.closing != null && f.to < p.from).sort((a, b) => b.to.localeCompare(a.to))[0]; if (p.closing != null && prev) { const g = C.r2(p.closing - C.sum(p.lines, (t) => t.amount) - prev.closing); if (Math.abs(g) >= 0.01) out.gap = g; }
-    if (!p.full) out.lines = fresh; if (!out.lines.length && p.closing == null) return { name: p.name, error: `Nothing new: its ${p.lines.length} lines are already in` }; return out;
+    const left = cut.filter((t) => !take(t, (o) => o.id === t.id || starts(all(o), all(t)))).filter((t) => !take(t, (o) => starts(who(o), who(t))) && !ids.has(t.id));
+    const k = (t) => C.budgetMonth(t.date, S.settings.monthStart), first = Object.keys(S.settings.closed || {}).sort()[0], isOld = (t) => (isClosed(k(t)) || k(t) < first) && t.date < C.dayAdd(firstOpen(), -LATE_DAYS), out = left.filter(isOld), fresh = left.filter((t) => !isOld(t)), gone = new Set(out.map((t) => t.id)), kept = p.full ? cut.filter((t) => !gone.has(t.id)) : fresh;
+    const r = { ...p, src: p, pick, account, start, lines: kept, newIds: fresh.map((t) => t.id), fresh: fresh.length, dupes: cut.length - left.length, old: out, before: p.lines.length - cut.length }; if (start) { r.from = start > p.from ? start : p.from; if (p.closing != null) r.opening = C.r2(p.closing - C.sum(kept, (t) => t.amount)); }
+    const prev = Object.values(S.files).filter((f) => f.account === account && f.closing != null && f.to < p.from).sort((a, b) => b.to.localeCompare(a.to))[0]; if (p.closing != null && prev) { const g = C.r2(p.closing - C.sum(p.lines, (t) => t.amount) - prev.closing); if (Math.abs(g) >= 0.01) r.gap = g; }
+    return r;
   }
+  const recheck = () => { ui.pending = ui.pending.map((p) => (p.src ? compare(p) : p)); render(); };
   // every file and every paste goes through here
   function readText(text, name) { let got; try { got = readCsv(text, name); } catch (e) { console.error(e); got = { name, error: 'Could not read this: ' + ((e && e.message) || e) }; } if (got) [].concat(got).forEach((p) => ui.pending.push(compare(p))); }
   const showPending = () => { ui.busy = null; render(); setTimeout(() => { const p = document.querySelector('.pend, .csv'); if (p) p.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60); };
@@ -126,10 +131,11 @@
   function addAccount(a) { const own = PAYS.filter(([c, re]) => re.test(a.name) && !S.accounts.some((x) => (x.categories || []).includes(c))).map(([c]) => c); const x = { id: 'a' + uid8(), currency: 'EUR', ...a, ...(own.length ? { categories: own } : {}) }; if (x.type === 'cash' && !S.accounts.some((y) => y.main)) x.main = true; S.accounts.push(x); return x.id; }
   // your choices follow a line that comes back under another id
   function moveChoices(old, lines) { const ids = new Set(lines.map((t) => t.id)); old.forEach((o) => { const x = S.corrections[o.id]; if (!x || ids.has(o.id)) return; const t = lines.find((y) => Math.abs(y.amount - o.amount) < 0.011 && Math.abs(daysBetween(y.date, o.date)) <= 4 && !S.corrections[y.id]); if (t) S.corrections[t.id] = x; }); }
+  const newKey = (p) => `new-${p.bank || ''}${p.number || ''}`; // files of one new account share it
   async function savePending() {
-    const list = ui.pending.filter((p) => !p.error); let last = null;
+    const list = ui.pending.filter((p) => !p.error && (!p.lines || p.lines.length || p.closing != null)), made = {}; let last = null;
     for (const p of list) {
-      if (!p.lines) { setBalance(p.account, p.to, p.closing); continue; } const { bank, full, newIds, fresh, dupes, gap, ...f } = p; if (!f.account) f.account = bankAccount(bank) || addAccount({ name: bank || 'New account', type: 'cash', bank }); f.id = `${f.account}_${f.from}_${f.to}_${f.reader.toLowerCase()}`;
+      if (!p.lines) { setBalance(p.account, p.to, p.closing); continue; } const { bank, full, newIds, fresh, dupes, gap, src, pick, old, before, start, number, ...f } = p; const nk = newKey(p); if (!f.account) f.account = made[nk]; if (!f.account) { f.account = made[nk] = addAccount({ name: (pick.name || '').trim() || `${bank || 'New account'}${number ? ' ' + number : ''}`, type: pick.type || 'cash', bank, ...(number ? { number } : {}), since: start }); if (num(pick.balance) || pick.balance === '0') setBalance(f.account, D.today, num(pick.balance)); } f.id = `${f.account}_${f.from}_${f.to}_${f.reader.toLowerCase()}`;
       // a full export replaces the days it covers in every file it overlaps; what lies before or after stays
       if (full) for (const o of Object.values(S.files).filter((x) => x.account === f.account && x.id !== f.id && x.to >= f.from && x.from <= f.to)) {
         const cut = (t) => t.date >= f.from && t.date <= f.to; moveChoices(o.lines.filter(cut), f.lines); await dropFile(o.id);

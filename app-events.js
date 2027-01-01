@@ -3,18 +3,20 @@
   function num(v) { if (v == null) return NaN; let t = String(v).trim().replace(/\s|€|%/g, '').replace('−', '-'); if (/^\(.*\)$/.test(t)) t = '-' + t.slice(1, -1); return parseFloat(/,\d{1,2}$/.test(t) ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '')); }
   // open another page with a way back to this one
   function goFrom(view) { const r = resolveView(view); const to = r ? r.view : view; if (ui.view !== to) { ui.from = ui.view; ui.fromTo = to; } go(view); }
-  function setMonth(k) { ui.month = k; ui.allMonths = false; ui.cfLimit = 40; ui.ruleOffer = null; render(); }
+  function setMonth(k) { ui.month = k; ui.per = ''; ui.cfLimit = 40; ui.ruleOffer = null; render(); }
   function go(view) { const r = resolveView(view); if (r) ui.sect = r.sect; const to = r ? r.view : view; if (location.hash !== '#' + to) location.hash = to; else { ui.view = to; render(); } }
   // Transactions, showing only these lines; the filters show as chips with a way back
-  function showLines(month, f) { Object.assign(ui, { allMonths: false, month, cat: null, bucket: null, q: '', src: null, dir: null, onlyTodo: false, ruleOffer: null, cfLimit: 40 }, f); goFrom('lines'); }
+  function showLines(month, f) { Object.assign(ui, { per: '', show: '', min: '', max: '', sort: '', month, cat: null, bucket: null, q: '', src: null, dir: null, ruleOffer: null, cfLimit: 40 }, f); goFrom('lines'); }
   // press once to arm, twice to delete
   const armed = (id) => { if (ui.armed === id) { ui.armed = null; return true; } ui.armed = id; render(); return false; };
   const bankLine = (id) => { for (const f of Object.values(S.files)) { const t = f.lines.find((x) => x.id === id); if (t) return { ...t, account: f.account }; } return null; };
   const ACT = {
     // Month and Transactions
     per: (v) => { const ks = cycleKeys(), k = ks[ks.indexOf(sharedMonth()) + +v]; if (k) setMonth(k); }, 'tm-month': (v, d) => { setMonth(d.m); goFrom('report'); }, info: (v) => { ui.info = ui.info === v ? null : v; render(); }, 'bk-open': (v) => { ui.bkOpen = { ...(ui.bkOpen || {}), [v]: !(ui.bkOpen || {})[v] }; render(); },
-    back: () => { const to = ui.from; ui.from = null; ui.fromTo = null; if (to) go(to); }, 'flag-q': (v, d) => showLines(d.m, { q: d.q || '' }), 'now-todo': (v, d) => showLines(d.m, { onlyTodo: true }), 'go-todo': (v) => showLines(v, { onlyTodo: true }), 'cf-cell': (v, d) => showLines(d.m || sharedMonth(), { cat: d.c || null }), 'cf-more': () => { ui.cfLimit = (ui.cfLimit || 40) + 40; render(); },
-    'f-clear': (v) => { Object.assign(ui, { src: { src: null }, dir: { dir: null }, cat: { cat: null, bucket: null }, todo: { onlyTodo: false }, q: { q: '' } }[v], { cfLimit: 40, ruleOffer: null }); render(); },
+    back: () => { const to = ui.from; ui.from = null; ui.fromTo = null; if (to) go(to); }, 'flag-q': (v, d) => showLines(d.m, { q: d.q || '' }), 'now-todo': (v, d) => showLines(d.m, { show: 'todo' }), 'go-todo': (v) => showLines(v, { show: 'todo' }), 'cf-cell': (v, d) => showLines(d.m || sharedMonth(), { cat: d.c || null }), 'cf-more': () => { ui.cfLimit = (ui.cfLimit || 40) + 40; render(); },
+    'f-clear': (v) => { Object.assign(ui, { src: { src: null }, dir: { dir: null }, cat: { cat: null, bucket: null }, show: { show: '' }, per: { per: '' }, sort: { sort: '' }, amt: { min: '', max: '' }, q: { q: '' } }[v], { cfLimit: 40, ruleOffer: null }); render(); },
+    line: (v) => { if (S.entries[v] && !isClosed(C.budgetMonth(S.entries[v].date, S.settings.monthStart))) openEdit(v); else { ui.ln = v; render(); } }, 'ln-close': () => { ui.ln = null; ui.ruleOffer = null; render(); }, 'lf-open': () => { ui.lfOpen = true; render(); }, 'lf-close': () => { ui.lfOpen = false; render(); }, 'lf-set': (v, d) => { ui[d.k] = v; ui.cfLimit = 40; render(); }, 'lf-none': () => { Object.assign(ui, { per: '', cat: null, bucket: null, src: null, dir: null, show: '', min: '', max: '', sort: '', cfLimit: 40 }); render(); },
+    'pend-re': (v) => { reopenMonth(v); recheck(); },
     oneoff: (v) => { if (S.entries[v]) { const e = S.entries[v]; putEntry({ ...e, oneoff: !e.oneoff }); changed(); } else setLine(v, { oneoff: !(S.corrections[v] || {}).oneoff }); },
     'rule-yes': () => { const o = ui.ruleOffer; ui.ruleOffer = null; S.rules.unshift([o.kw, o.cat, 'Any']); setLine(o.id, { category: null }); toast(`Rule added: “${o.kw}” → ${o.cat}`); }, 'rule-no': () => { ui.ruleOffer = null; render(); },
     // Update
@@ -39,7 +41,7 @@
   document.addEventListener('dragleave', (ev) => { const d = drop(ev); if (d) d.classList.remove('over'); });
   document.addEventListener('drop', (ev) => { const d = drop(ev); if (!d) return; ev.preventDefault(); d.classList.remove('over'); const fl = [...(ev.dataTransfer ? ev.dataTransfer.files : [])]; if (fl.length) readFiles(fl); });
 
-  const SHOW = { 'all-months': (t) => { ui.allMonths = t.checked; }, 'show-transfers': (t) => { ui.showTransfers = t.checked; }, 'only-todo': (t) => { ui.onlyTodo = t.checked; }, 'lf-src': (t) => { ui.src = t.value || null; }, 'lf-dir': (t) => { ui.dir = t.value || null; }, 'cf-catsel': (t) => { const x = t.value; ui.cat = x.startsWith('c:') ? x.slice(2) : null; ui.bucket = x.startsWith('b:') ? x.slice(2) : null; } };
+  const SHOW = { 'lf-per': (t) => { ui.per = t.value; }, 'lf-show': (t) => { ui.show = t.value; }, 'lf-min': (t) => { ui.min = t.value; }, 'lf-max': (t) => { ui.max = t.value; }, 'lf-src': (t) => { ui.src = t.value || null; }, 'lf-dir': (t) => { ui.dir = t.value || null; }, 'cf-catsel': (t) => { const x = t.value; ui.cat = x.startsWith('c:') ? x.slice(2) : null; ui.bucket = x.startsWith('b:') ? x.slice(2) : null; } };
   document.addEventListener('change', (ev) => {
     const t = ev.target, d = t.dataset, v = num(t.value), s = S.settings; const done = () => { save(); changed(); };
     if (SHOW[t.id]) { SHOW[t.id](t); ui.cfLimit = 40; ui.ruleOffer = null; render(); }
@@ -47,7 +49,7 @@
     else if (t.id === 'file-in') { readFiles([...t.files]); t.value = ''; }
     else if (t.id === 'restore-in') { openBackup(t.files[0]); t.value = ''; }
     else if (t.id === 'a-cur') document.getElementById('a-rate-l').hidden = t.value !== 'USD';
-    else if (t.classList.contains('sel-cat')) pickCategory(d.tx, t.value);
+    else if (t.classList.contains('sel-cat') || t.classList.contains('pick-cat')) pickCategory(d.tx, t.value);
     else if (d.set) { if (d.set === 'firstMonth') { if (t.value) s.firstMonth = t.value; } else if (v > 0 || (d.set === 'budgetCut' && v === 0)) s[d.set] = d.set === 'usualMonths' ? Math.min(24, Math.round(v)) : d.set === 'budgetCut' ? Math.min(90, v) : v; else delete s[d.set]; done(); }
     else if (d.setcur) { s.currencyCategory = { ...(s.currencyCategory || {}) }; if (t.value) s.currencyCategory[d.setcur] = t.value; else delete s.currencyCategory[d.setcur]; done(); }
     else if (d.bk6) { s.buckets = { ...(s.buckets || {}) }; if (t.value === C.BUCKET6_OF[d.bk6]) delete s.buckets[d.bk6]; else s.buckets[d.bk6] = t.value; done(); }
@@ -66,6 +68,7 @@
     const shown = D.txs.find((x) => x.id === id), kw = shown && canFlag(shown) ? C.suggestKeyword(shown) : ''; const same = kw.length >= 3 ? D.txs.filter((x) => x.id !== id && !x.typed && `${x.desc} | ${(x.det || []).join(' | ')}`.toUpperCase().includes(kw) && x.cat !== value) : [];
     ui.ruleOffer = same.length ? { kw, cat: value, n: same.length, id } : null; setLine(id, { category: value === auto ? null : value, other: null, amountIn: null, fee: null, split: null });
   }
+  document.addEventListener('change', (ev) => { const t = ev.target, d = t.dataset; if (d.pend != null) { const p = ui.pending[+d.pend]; p.pick = { ...(p.pick || {}), [d.pf]: t.value }; recheck(); } });
   document.addEventListener('input', (ev) => {
     const x = ev.target;
     if (x.dataset.xacct) { const val = num(x.value), g = document.getElementById('gap-' + x.dataset.xacct), d = val - +x.dataset.ledger, a = acc(x.dataset.xacct); g.textContent = isNaN(val) ? '' : Math.abs(d) < 0.005 ? 'same' : (d > 0 ? '+' : '−') + money(a, Math.abs(d)); g.className = 'gap sm ' + (Math.abs(d) < 0.005 ? 'ok' : 'muted'); return; }

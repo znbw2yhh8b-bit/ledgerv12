@@ -80,7 +80,7 @@
     const late = book().month(key).late; if (late.length) flag(`${late.length} late line${late.length > 1 ? 's' : ''} from ${[...new Set(late.map((e) => ML(e.late)))].join(', ')}, ${eurT(Math.abs(C.sum(late, (e) => e.amount)))}`, `data-act="flag-q" data-m="${key}" data-q="from closed month"`);
     const flags = fl.length ? `<section class="card" id="flags"><div class="card-h"><h2>To look at</h2></div><ul class="flags">${fl.join('')}</ul></section>` : '';
     const lock = isClosed(key) ? `<div class="lockbar"><span class="sm muted">${icon('check', 'sm')} Closed. Late lines count in the current month.</span><button type="button" class="btn-ghost" data-act="reopen" data-v="${key}">Reopen</button></div>` : '';
-    return `<div class="mbar" id="mbar"><div class="mbar-in" role="group" aria-label="Cycle">${periodBarHtml(key)}</div></div>${lock}${flags}${steer}${daily}<div class="m-grid"><div class="m-main">${statement}</div><div class="m-side">${metrics}</div></div>${sheetHtml()}${moveHtml()}`;
+    return `<div class="mbar" id="mbar"><div class="mbar-in" role="group" aria-label="Cycle">${periodBarHtml(key)}</div></div>${lock}${flags}${steer}<div class="m-grid"><div class="m-main">${statement}</div><div class="m-side">${metrics}</div></div>${daily}${sheetHtml()}${moveHtml()}`;
   }
   const periodBarHtml = (key) => { const ks = cycleKeys(); const i = ks.indexOf(key); return `<button type="button" class="btn-icon" data-act="per" data-v="-1" aria-label="Previous cycle" ${i <= 0 ? 'disabled' : ''}>${icon('chevL')}</button><b>${esc(cycleCode(key))}</b><button type="button" class="btn-icon" data-act="per" data-v="1" aria-label="Next cycle" ${i >= ks.length - 1 ? 'disabled' : ''}>${icon('chevR')}</button>`; };
   // the slim bar shows once the page header has scrolled out of view; the quick-add sheet takes focus when it opens
@@ -108,17 +108,28 @@
       return hay.includes(w);
     });
   }
+  // the periods of the list, each with its months
+  const perList = () => { const ks = book().keys, k = ui.month, upTo = ks.filter((x) => x <= k), y = fcYear(k); return [['', ML(k, true), [k]], ['3', 'Last 3 months', upTo.slice(-3)], ['12', 'Last 12 months', upTo.slice(-12)], ['fy', `FY${String(y).slice(2)}`, ks.filter((x) => fcYear(x) === y)], ['all', 'All months', ks]]; };
+  const SHOWS = [['', 'All lines'], ['todo', 'To classify'], ['oneoff', 'One-off'], ['typed', 'Added by you'], ['mine', 'Changed by you'], ['late', 'Late'], ['moves', 'Transfers']];
+  // the filters, in the sheet and the rows of Add entry. The list behind follows at once
+  function filterSheet(PER, srcs, show, n, on) {
+    const pick = (id, l, v) => `<select id="${id}">${l.map(([k, x]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`, seg = (label, k, v, l) => `<div class="er"><span class="er-l">${label}</span><div class="seg-ctl" role="group" aria-label="${label}">${l.map(([x, t]) => `<button type="button" class="${v === x ? 'on' : ''}" data-act="lf-set" data-k="${k}" data-v="${x}" aria-pressed="${v === x}">${t}</button>`).join('')}</div></div>`;
+    const cats = `<select id="cf-catsel"><option value="">All categories</option>${CAT_GROUPS.map(([b, l]) => { const cs = C.CATS.map(([c]) => c).filter((c) => catBucket(c) === b); return cs.length ? `<optgroup label="${esc(l)}"><option value="b:${b}" ${!ui.cat && ui.bucket === b ? 'selected' : ''}>All ${esc(l.toLowerCase())}</option>${cs.map((c) => `<option value="c:${esc(c)}" ${ui.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</optgroup>` : ''; }).join('')}</select>`;
+    return `<div class="sheet-bg" data-act="lf-close"></div><section class="sheet" role="dialog" aria-modal="true" aria-label="Filters"><div class="card-h"><h2>Filters</h2>${on ? '<button type="button" class="btn-ghost" data-act="lf-none">Clear all</button>' : ''}</div>
+      <div class="eform"><div class="er-list">${row('Period', pick('lf-per', PER, ui.per || ''))}${row('Category', cats)}${row('Account', pick('lf-src', [['', 'All accounts']].concat(srcs), ui.src || ''))}${row('Show', pick('lf-show', SHOWS, show))}${seg('Direction', 'dir', ui.dir || '', [['', 'All'], ['out', 'Out'], ['in', 'In']])}${row('Amount from, €', `<input id="lf-min" class="num" inputmode="decimal" placeholder="Any" value="${esc(ui.min || '')}">`)}${row('Amount to, €', `<input id="lf-max" class="num" inputmode="decimal" placeholder="Any" value="${esc(ui.max || '')}">`)}${seg('Order', 'sort', ui.sort || '', [['', 'Latest'], ['amt', 'Largest']])}</div>
+      <button type="button" class="btn q-go" data-act="lf-close">Show ${n} line${n === 1 ? '' : 's'}</button></div></section>`;
+  }
   // the lines behind the figures: filtered by the month table, by To classify, or by search
   function vLines() {
     sharedMonth();
-    const allM = !!ui.allMonths; let list = bookLines(true).filter((t) => allM || t.month === ui.month);
+    const PER = perList(), inPer = new Set((PER.find(([k]) => k === (ui.per || '')) || PER[0])[2]), allM = inPer.size > 1, show = ui.show || ''; let list = bookLines(true).filter((t) => inPer.has(t.month));
     // a line in several parts (pay with its bonus, a transfer with its fee) shows once, with its full amount
     const parts = new Map(); list.forEach((t) => { if (t.part) { if (!parts.has(t.id)) parts.set(t.id, []); parts.get(t.id).push(t); } });
     const whole = (t) => { const l = parts.get(t.id); return l ? { ...t, cat: l.length > 1 ? l[l.length - 1].cat : t.cat, amt: C.r2(C.sum(list.filter((x) => x.id === t.id), (x) => x.amt)), note: l.map((x) => `${x.cat.toLowerCase()} ${eur(Math.abs(x.amt))}`).join(', ') } : t; };
     if (ui.cat) list = list.filter((t) => t.cat === ui.cat);
     else if (ui.bucket) list = list.filter((t) => catBucket(t.cat) === ui.bucket);
-    if (ui.onlyTodo) list = list.filter((t) => t.cat === 'To classify');
-    if (!ui.showTransfers && !ui.q && ui.cat !== 'Between my accounts' && ui.bucket !== 'moves') list = list.filter((t) => t.cat !== 'Between my accounts');
+    const test = { todo: (t) => t.cat === 'To classify', oneoff: (t) => t.oneoff, typed: (t) => t.typed, mine: (t) => { const x = S.corrections[t.id]; return x && (x.category || x.other); }, late: (t) => t.late, moves: (t) => catBucket(t.cat) === 'moves' }[show]; if (test) list = list.filter(test);
+    if (show !== 'moves' && !ui.q && ui.cat !== 'Between my accounts' && ui.bucket !== 'moves') list = list.filter((t) => t.cat !== 'Between my accounts');
     if (!ui.cat && !ui.bucket) { const seen = new Set(); list = list.map(whole).filter((t) => (seen.has(t.id) ? false : (seen.add(t.id), true))); }
     // filters: where the money went through, and which way
     const srcOf = (t) => String(t.acct);
@@ -128,24 +139,19 @@
     if (ui.src) list = list.filter((t) => srcOf(t) === ui.src);
     if (ui.dir === 'out') list = list.filter((t) => t.amt < 0); else if (ui.dir === 'in') list = list.filter((t) => t.amt > 0);
     if (ui.q) list = list.filter((t) => qMatch(ui.q, [t.desc, C.merchant(t), lineName(t), (t.det || []).join(' '), t.cat, SRC_L[srcOf(t)] || t.acct, t.late ? 'from closed month' : '', fmtDate(t.date)], t.amt));
-    list = list.slice().sort((a, b) => b.date.localeCompare(a.date) || a.amt - b.amt);
-    const todoN = bookLines(true).filter((t) => (allM || t.month === ui.month) && t.cat === 'To classify').length;
+    const lo = num(ui.min), hi = num(ui.max); if (lo > 0) list = list.filter((t) => Math.abs(t.amt) >= lo); if (hi > 0) list = list.filter((t) => Math.abs(t.amt) <= hi);
+    const big = ui.sort === 'amt'; list = list.slice().sort((a, b) => (big ? Math.abs(b.amt) - Math.abs(a.amt) : 0) || b.date.localeCompare(a.date) || a.amt - b.amt);
     // long lists are shown in pages so the iPad stays quick
     const lim = ui.cfLimit || 40; const shown = list.slice(0, lim); const total = C.sum(list, (t) => t.amt);
-    let lastM = null; const rows = shown.map((t) => { let h = ''; if (allM && t.month !== lastM) { lastM = t.month; h = `<li class="tx-mh">${ML(t.month, true)}</li>`; } return h + txRow(t); }).join('');
-    return `
+    let lastM = null; const rows = shown.map((t) => { let h = ''; if (allM && !big && t.month !== lastM) { lastM = t.month; h = `<li class="tx-mh">${ML(t.month, true)}</li>`; } return h + txRow(t); }).join('');
+    // what is on, each with its cross; the count sits on the button
+    const on = []; if (ui.per) on.push(['per', PER.find(([k]) => k === ui.per)[1]]); if (ui.cat) on.push(['cat', ui.cat]); else if (ui.bucket) on.push(['cat', BL[ui.bucket]]); if (ui.src) on.push(['src', SRC_L[ui.src] || ui.src]); if (ui.dir) on.push(['dir', ui.dir === 'out' ? 'Money out' : 'Money in']); if (lo > 0 || hi > 0) on.push(['amt', lo > 0 && hi > 0 ? `${eur(lo)} to ${eur(hi)}` : lo > 0 ? `From ${eur(lo)}` : `Up to ${eur(hi)}`]); if (show) on.push(['show', SHOWS.find(([k]) => k === show)[1]]); if (big) on.push(['sort', 'Largest first']);
+    return `${ui.lfOpen ? filterSheet(PER, srcs.map((k) => [k, SRC_L[k] || k]), show, list.length, on.length) : ''}
     <section class="card">
-      <div class="card-h" id="cf-lines"><h2>${list.length} line${list.length === 1 ? '' : 's'}</h2>
-        <div class="row wrap"><label class="chk"><input type="checkbox" id="all-months" ${allM ? 'checked' : ''}> All months</label><label class="chk"><input type="checkbox" id="show-transfers" ${ui.showTransfers ? 'checked' : ''}> Show transfers</label>
-        ${todoN ? `<label class="chk"><input type="checkbox" id="only-todo" ${ui.onlyTodo ? 'checked' : ''}> To classify (${todoN})</label>` : ''}</div></div>
-      <input id="q" class="inp search" type="search" placeholder="Search a shop, amount, category or account" value="${esc(ui.q)}" autocomplete="off" enterkeyhint="search">
-      <div class="lf-row"><select id="cf-catsel" class="sel" aria-label="Category"><option value="">All categories</option>${CAT_GROUPS.map(([b, l]) => { const cs = C.CATS.map(([c]) => c).filter((c) => catBucket(c) === b); return cs.length ? `<optgroup label="${esc(l)}"><option value="b:${b}" ${!ui.cat && ui.bucket === b ? 'selected' : ''}>All ${esc(l.toLowerCase())}</option>${cs.map((c) => `<option value="c:${esc(c)}" ${ui.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</optgroup>` : ''; }).join('')}</select>
-        <select id="lf-src" class="sel" aria-label="Paid with"><option value="">All accounts</option>${srcs.map((k) => `<option value="${esc(k)}" ${ui.src === k ? 'selected' : ''}>${esc(SRC_L[k] || k)}</option>`).join('')}</select>
-        <select id="lf-dir" class="sel" aria-label="Direction">${[['', 'In & out'], ['out', 'Money out'], ['in', 'Money in']].map(([k, l]) => `<option value="${k}" ${(ui.dir || '') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-      ${(() => { const f = []; if (ui.cat) f.push(['cat', ui.cat]); else if (ui.bucket) f.push(['cat', BL[ui.bucket]]); if (ui.onlyTodo) f.push(['todo', 'To classify']); if (ui.src) f.push(['src', SRC_L[ui.src] || ui.src]); if (ui.dir) f.push(['dir', ui.dir === 'out' ? 'Money out' : 'Money in']); if (ui.q) f.push(['q', `“${ui.q}”`]);
-        return f.length ? `<div class="chips" aria-label="Filters">${f.map(([k, l]) => `<button type="button" class="chip-f" data-act="f-clear" data-v="${k}" aria-label="Remove filter ${esc(l)}">${esc(l)}${icon('x', 'sm')}</button>`).join('')}</div>` : ''; })()}
+      <div class="card-h" id="cf-lines"><h2>${list.length} line${list.length === 1 ? '' : 's'}</h2>${list.length ? `<span class="muted sm">Net <b class="ink">${eurSigned(total)}</b></span>` : ''}</div>
+      <div class="lf-row"><input id="q" class="inp search" type="search" placeholder="Search a shop, amount, category or account" value="${esc(ui.q)}" autocomplete="off" enterkeyhint="search"><button type="button" class="btn-sm" data-act="lf-open">${icon('filter', 'sm')} Filters${on.length ? ` · ${on.length}` : ''}</button></div>
+      ${on.length ? `<div class="chips" aria-label="Filters">${on.map(([k, l]) => `<button type="button" class="chip-f" data-act="f-clear" data-v="${k}" aria-label="Remove filter ${esc(l)}">${esc(l)}${icon('x', 'sm')}</button>`).join('')}${on.length > 1 ? '<button type="button" class="btn-ghost" data-act="lf-none">Clear all</button>' : ''}</div>` : ''}
       ${ui.ruleOffer ? ruleOfferHtml() : ''}
-      ${list.length ? `<div class="sm muted lines-tot">Net of these lines: ${eurSigned(total)}</div>` : ''}
       <div class="tx-box" id="tx-box" data-keep><ul class="tx nl">${rows || '<li class="muted pad">No lines.</li>'}</ul></div>
       ${list.length > lim ? `<div class="row end"><span class="sm muted grow">Showing ${lim} of ${list.length}</span><button class="btn-sm" data-act="cf-more">Show ${Math.min(40, list.length - lim)} more</button></div>` : ''}
     </section>`;
@@ -159,18 +165,24 @@
     const fx = S.corrections[t.id] || {}, man = fx.category || fx.other, to = t.kind === 'transfer' && t.other && t.other !== t.acct, locked = isClosed(t.month) && !t.late, main = acc(t.acct).main;
     const title = lineName(t); const bits = [t.desc && t.desc.toLowerCase() !== title.toLowerCase() ? esc(t.desc) : '', t.other && t.kind === 'transfer' ? `${esc(accName(t.amt < 0 ? t.acct : t.other))} → ${esc(accName(t.amt < 0 ? t.other : t.acct))}` : main ? '' : esc(accName(t.acct)), t.note ? 'of which ' + esc(t.note) : ''].filter(Boolean);
     const tag = (c, x) => ` <span class="tag ${c}">${x}</span>`;
-    const mine = t.typed && !locked ? `<button class="btn-x edit" data-act="entry-edit" data-v="${t.id}" aria-label="Edit this entry">${icon('edit', 'sm')}</button><button class="btn-x ${ui.armed === t.id ? 'armed' : ''}" data-act="entry-del" data-v="${t.id}" aria-label="Delete this entry">${ui.armed === t.id ? 'Delete' : icon('x', 'sm')}</button>` : '';
-    const flagB = canFlag(t) && !locked ? `<button class="btn-x flag ${t.oneoff ? 'on-flag' : ''}" data-act="oneoff" data-v="${t.id}" aria-pressed="${!!t.oneoff}" aria-label="${t.oneoff ? 'One-off: tap to count it normally' : 'Mark as one-off'}">${icon('flag', 'sm')}</button>` : '<span class="flag-sp"></span>';
     const cat = locked || t.typed ? `<span class="sm muted tx-c">${esc(t.kind === 'transfer' ? 'Transfer' : t.cat || '')}</span>` : `<select class="sel-cat ${man ? 'man' : ''}" data-tx="${t.id}" aria-label="Category">${catOptions(to ? '' : t.cat, t)}</select>`;
     return `<li class="txr ${t.cat === 'To classify' ? 'todo' : ''}"><div class="tx-d">${fmtDate(t.date)}</div>
-      <div class="tx-m"><div class="tx-n">${esc(title)}${t.oneoff ? tag('tag-a', 'one-off') : ''}${t.typed ? tag('tag-m', 'Added') : ''}${t.late ? tag('tag-a', `from ${esc(ML(t.late))}`) : ''}${t.bank ? tag('tag-a', `Bank says ${esc(accName(t.bank))}`) : ''}</div>${bits.length ? `<div class="tx-s">${bits.join(' · ')}</div>` : ''}</div>
-      ${cat}<div class="tx-a num ${t.amt > 0 ? 'pos' : ''}">${eurL(t.amt, 2)}</div><div class="tx-x">${mine}${flagB}</div></li>`;
+      <div class="tx-m"><div class="tx-n"><button type="button" class="lnk" data-act="line" data-v="${t.id}">${esc(title)}</button>${t.oneoff ? tag('tag-a', 'one-off') : ''}${t.typed ? tag('tag-m', 'Added') : ''}${t.late ? tag('tag-a', `from ${esc(ML(t.late))}`) : ''}${t.bank ? tag('tag-a', `Bank says ${esc(accName(t.bank))}`) : ''}</div>${bits.length ? `<div class="tx-s">${bits.join(' · ')}</div>` : ''}</div>
+      ${cat}<div class="tx-a num ${t.amt > 0 ? 'pos' : ''}">${eurL(t.amt, 2)}</div></li>`;
   }
   function ruleOfferHtml() { const o = ui.ruleOffer; return `<div class="offer">${icon('tag', 'sm')}<span>Also file the other ${o.n} line${o.n > 1 ? 's' : ''} containing “${esc(o.kw)}” under ${esc(o.cat)}, now and in future statements?</span><button class="btn-sm" data-act="rule-yes">Make it a rule</button><button class="btn-ghost" data-act="rule-no">No</button></div>`; }
+  // one sheet for any line of the list. The date, the amount and the account of a bank line are the bank's; a closed month only reads
+  function lineSheet() {
+    const l = bookLines(true).filter((x) => x.id === ui.ln), t = l[0]; if (!t) return ''; const locked = isClosed(t.month) && !t.late, to = t.kind === 'transfer' && t.other && t.other !== t.acct, v = (x) => `<span>${x}</span>`;
+    const count = !canFlag(t) ? '' : locked ? row('Counts as', v(t.oneoff ? 'One-off' : 'Every month')) : `<div class="er"><span class="er-l">Counts as</span><div class="seg-ctl" role="group" aria-label="Counts as">${[[false, 'Every month'], [true, 'One-off']].map(([o, n]) => `<button type="button" class="${!!t.oneoff === o ? 'on' : ''}" ${!!t.oneoff === o ? '' : `data-act="oneoff" data-v="${t.id}"`} aria-pressed="${!!t.oneoff === o}">${n}</button>`).join('')}</div></div>`;
+    return `<div class="sheet-bg" data-act="ln-close"></div><section class="sheet" role="dialog" aria-modal="true" aria-label="${esc(lineName(t))}"><div class="card-h"><h2>${esc(lineName(t))}</h2><button type="button" class="btn-ghost" data-act="ln-close">Close</button></div>
+      <div class="er-list">${row('Amount', v(`<b class="num">${eurL(C.r2(C.sum(l, (x) => x.amt)), 2)}</b>`))}${row('Date', v(`${fmtDate(t.date)} ${t.date.slice(0, 4)}`))}${row('Account', v(esc(accName(t.acct))))}${row('For', locked ? v(esc(to ? 'To ' + accName(t.other) : t.cat)) : `<select data-tx="${t.id}" class="pick-cat" aria-label="Category">${catOptions(to ? '' : t.cat, t)}</select>`)}${count}</div>
+      <p class="sm muted ln-d">${esc(t.desc)}</p>${ui.ruleOffer ? ruleOfferHtml() : ''}${locked ? `<div class="row end"><span class="sm muted grow">${esc(ML(t.month, true))} is closed</span><button type="button" class="btn-ghost" data-act="reopen" data-v="${t.month}">Reopen</button></div>` : ''}</section>`;
+  }
   // quick add lives in a sheet opened from the + in the header
   function sheetHtml() {
-    if (!ui.sheetOpen) return ''; const ed = !!(ui.pre && ui.pre.edit); const title = ed ? 'Edit entry' : 'New entry';
-    return `<div class="sheet-bg" data-act="sheet-close"></div><section class="sheet" role="dialog" aria-modal="true" aria-label="${title}"><div class="card-h"><h2>${title}</h2><button type="button" class="btn-ghost" data-act="sheet-close">${ed ? 'Cancel' : 'Close'}</button></div>
+    if (ui.ln) return lineSheet(); if (!ui.sheetOpen) return ''; const ed = !!(ui.pre && ui.pre.edit); const title = ed ? 'Edit entry' : 'New entry';
+    return `<div class="sheet-bg" data-act="sheet-close"></div><section class="sheet" role="dialog" aria-modal="true" aria-label="${title}"><div class="card-h"><h2>${title}</h2><span class="row">${ed ? `<button type="button" class="btn-ghost" data-act="entry-del" data-v="${ui.pre.edit}">${ui.armed === ui.pre.edit ? 'Delete?' : 'Delete'}</button>` : ''}<button type="button" class="btn-ghost" data-act="sheet-close">${ed ? 'Cancel' : 'Close'}</button></span></div>
       ${entryForm()}</section>`;
   }
   document.addEventListener('keydown', (ev) => { const c = ev.target.closest && ev.target.closest('td[role="button"]'); if (c && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); c.click(); } });

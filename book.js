@@ -44,6 +44,10 @@
   const bookLines = (all) => book().lines.filter((t) => all || !t.direct);
   // what a line is called: the other account of a transfer, or the shop or person
   const lineName = (t) => (t.kind === 'transfer' && t.other && t.other !== t.acct ? `${t.amt < 0 ? 'To' : 'From'} ${accName(t.other)}` : t.desc ? C.titleCase(C.merchant(t)) : t.kind === 'transfer' ? 'Transfer' : t.cat);
+  // the company of a contract: as the bank writes it when it uses small letters, its short names in capitals
+  const payeeName = (s) => { const t = s.split(' - ')[0].replace(/[*]/g, '').replace(/\.(com|fr|net)\b.*/i, ''); return /[a-z]/.test(t) ? t : t.split(' ').map((w) => (w.length < 4 ? w : C.titleCase(w))).join(' '); };
+  // why a habit moved, in one short line, on Month and on Over time. word = Usual or Before
+  const whyTxt = (w, word) => { return !w ? '' : w.kind === 'times' ? `${w.now} time${w.now === 1 ? '' : 's'}, ${word} ${w.was}` : `${eur(w.now)} each, ${word} ${eur(w.was)}`; };
   const usualOf = (k) => book().usual(k), dayInfo = (k) => book().daily(k);
   // the figures of one month: money in, costs by group and category, left over, where it went, and the metrics
   const pl = (k) => book().period([k]);

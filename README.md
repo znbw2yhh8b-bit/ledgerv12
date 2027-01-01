@@ -40,7 +40,7 @@ Storage keys: `ledger` (everything below but the last two), `file/<id>`, `entry/
 - `rules`: [keyword, category, Any | In | Out]. Yours come before the built-in ones.
 - `loans`: name, category, base, asOf.
 - `plan`: income, costs, order, inflation, marginalRate, goals.
-- `settings`: monthStart, firstMonth, usualMonths, bonusAbove, budgetCut, parentsLimit, currencyCategory, categories, buckets, away, rates, closed (each closed month with its lines and every balance), lastExport.
+- `settings`: monthStart, firstMonth, usualMonths, bonusAbove, budgetCut, smallUnder, parentsLimit, currencyCategory, categories, buckets, away, rates, closed (each closed month with its lines and every balance), lastExport.
 
 ## The formula
 Balance = balance at the last closed month + transactions since, for every account; the latest balance, typed or from a statement, then takes over. With no closed month yet, an account starts from its first known balance. The type only decides what a difference means: open for cash and deposits, interest to confirm for savings, gain or loss for investments.
@@ -88,6 +88,16 @@ The app then saves every change to Supabase and reloads changes from other devic
 
 **Another backend:** write an object with `init`, `get`, `set`, `list` and `remove` in `storage.js`, and pick it in the `Store` line at the bottom. No page needs to change.
 
+## Version 13.0
+- Month: Daily spending, each category of Everyday and Lifestyle against its usual, with what moved it: how many times, or how much each time. During the month it shows what is left before the usual.
+- Over time: Monthly habits, the last 3 months at home against the usual month before; tap one for its lines. Contracts replaces Subscriptions: the price now, the price before, one-offs, new and ended ones.
+- A month spent more than half away is left out of the usual, unless fewer than 3 months would remain. The budget is not concerned: it covers all free spending, trips included.
+- One finder, `contracts`, serves Contracts, the bills to come and the lowest cash. It replaces `regular`. A mandate number names a contract; without one, the name and the price do. A price counts once two bills in a row agree.
+- Every limit of these cards is in `RULE`, at the top of `engine.js`. The small purchase limit (8 €) is also in Settings.
+- Import: a direct debit already here without its mandate number takes the full text of the file. Its amount, date and category stay.
+- Keep and Cancel are gone.
+- New in the engine: `contracts`, `spending`, `habits`, `support`, `isSmall`.
+
 ## Version 12.9
 - Steering uses the card of Wealth. Bills to come and Lowest cash open in a pop-up. Day to day shows the bars only.
 - Wealth is the past, by month; Forecast is the plan, by year. They are never mixed in one card. Current accounts show each day; savings, investments and locked accounts show the balance with what was paid in and taken out under it, in the same columns. "Plan" on an account opens it in Forecast.
@@ -109,7 +119,7 @@ The app then saves every change to Supabase and reloads changes from other devic
 - Five tabs, and Settings behind the gear.
 - One chart card for Over time, Wealth and Forecast. On Wealth it opens from net worth to a group, then to an account, with what was paid in, the gain, the return so far and planned, and the room left. On Forecast the past months stand before the plan, and the plan is shown as a month on average. Faded means not final: the open month, an estimated balance, the plan.
 - Each figure has one place. Wealth is the chart, one table by month (accounts by group, then what changed) and the loan; the list of balances, the returns and the monthly changes were the same figures again. Settings has one card for categories and no balances.
-- Cards of second rank are folded, with their figure in sight (`foldCard`): loan, subscriptions, family and tax.
+- Cards of second rank are folded, with their figure in sight (`foldCard`): loan, family and tax.
 - By year starts with the last full fiscal year and the last 12 months. Assumptions show the last 12 months beside each income, cost and return.
 - Wealth shows real months only, account by account. Goals are on Forecast; Family and tax and the subscriptions are on Over time.
 - Month: a line that is empty both this month and in a usual one is left out; what needs a look comes first, Day to day has the full width, Left over opens to where it went, and the metrics are the same lines as on Over time. The chart from money in to left over is gone: the statement has the same figures.

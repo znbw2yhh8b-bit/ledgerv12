@@ -122,7 +122,7 @@
     ...['DOCTEUR', 'DR ', 'PHCIE', 'DENTIST', 'KINE', 'LABO', 'OPTIC'].map((k) => [k, 'Health & pharmacy', 'Any']),
     ...['MOPRIX', 'MARCHE DE', 'JARDIN DE NEUILLY', 'V H DISTRIBUTION', 'HD SEINE', 'HELIOS DISTRIB', 'AVIDIS', 'BERRIE', 'ENKAS', 'BARBIN FAMILY', 'AJEM'].map((k) => [k, 'Groceries', 'Any']),
     ['TOP-UP', 'Between my accounts', 'In'], ['TOPUP', 'Between my accounts', 'In'],
-    ['WERO', 'Other income & refunds', 'In'], ['VIR INST RE', 'Other income & refunds', 'In'], ['VIR RECU', 'Other income & refunds', 'In'], ['TRANSFER TO ', 'Other spending', 'Out'],
+    ['WERO', 'Other income & refunds', 'In'], ['VIR INST RE', 'Other income & refunds', 'In'], ['VIR RECU', 'Other income & refunds', 'In'], ['TRANSFER TO ', 'Other spending', 'Out'], ['CLAUDE |', 'Subscriptions', 'Out'],
   ];
   const txText = (t) => (t.desc + ' | ' + (t.det || []).join(' | ')).toUpperCase();
   // o: { bonusAbove: pay above this holds a bonus, main: the line sits on the account your savings are paid from }
@@ -150,6 +150,9 @@
     if (inl) return inl[1].replace(/\s+/g, ' ').trim();
     return t.desc.replace(/^CARTE X\d{4}\s+(TRANSF\s+)?\d\d\/\d\d\s+/, '').replace(/^PRELEVEMENT EUROPEEN \d+\s*/, '').replace(/^\d{6}\s+/, '').trim();
   };
+
+  // the number of the mandate a direct debit is paid under: it names the contract
+  const mandate = (t) => (/MANDAT\s*:?\s*([A-Z0-9/-]{6,})/.exec(`${t.desc} ${(t.det || []).join(' ')}`) || [])[1];
 
   // ---------- days away and day by day ----------
   const BOOKING = /AIR FRANCE|TRANSAVIA|\bMEA\b|MIDDLE EAST|PEGASUS|TURKISH|RYANAIR|EASYJET|\bKLM\b|LUFTHANSA|VUELING|AJET|ROYAL JORDANIAN|AEGEAN|SKYSCANNER|KAYAK|OPODO|EDREAMS/i;
@@ -233,6 +236,6 @@
     return out;
   }
 
-  const Core = { r2, sum, hash, addMonths, MONTHS, monthLabel, fmtDate, dayIdx, dayAdd, median, budgetMonth, monthRange, covers, CATS, BUCKET6, BUCKET6_OF, setCats, catGroup, bucket6Of, incomeCats, otherIncomeCats, otherIncome, RULES, categorise, titleCase, suggestKeyword, merchant, daysAway, flexDays, cumul, medCurve, parseCSV, csvToTx };
+  const Core = { r2, sum, hash, addMonths, MONTHS, monthLabel, fmtDate, dayIdx, dayAdd, median, budgetMonth, monthRange, covers, CATS, BUCKET6, BUCKET6_OF, setCats, catGroup, bucket6Of, incomeCats, otherIncomeCats, otherIncome, RULES, categorise, titleCase, suggestKeyword, merchant, mandate, daysAway, flexDays, cumul, medCurve, parseCSV, csvToTx };
   if (typeof module !== 'undefined' && module.exports) module.exports = Core; else root.Core = Core;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -58,7 +58,7 @@
 
   // ---------- saving: every read and write goes through Store (storage.js) ----------
   // keys: ledger (everything but the two below), file/<id> (one bank file with its lines), entry/<id> (one typed entry), safety/* (copies taken before an import or an update)
-  const APP_VERSION = '12.9', SCHEMA = 2, SAFE = 'safety/', BEFORE_IMPORT = SAFE + 'before-import', BEFORE_12 = SAFE + 'before-12';
+  const APP_VERSION = '13.0', SCHEMA = 2, SAFE = 'safety/', BEFORE_IMPORT = SAFE + 'before-import', BEFORE_12 = SAFE + 'before-12';
   let sync = 'starting', loaded = false, timer = 0, writing = false, dirty = false; // nothing is written before the saved data has loaded
   const ONLINE = () => Store.backend !== 'local';
   function setSync(x) { const prev = sync; sync = x; ['sync', 'sync-side'].forEach((id) => { const el = document.getElementById(id); if (el) el.outerHTML = syncPill(id === 'sync-side'); }); if (x !== prev && x === 'error') toast('Last save failed'); }
@@ -128,7 +128,7 @@
   const chSizes = {}, ch = (n) => (n in chSizes ? chSizes[n] : (chSizes[n] = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ch-' + n)) || 0));
   const px = (el, k) => parseFloat(getComputedStyle(el)[k]) || 0;
   // the width a graph gets: a card, the graph side of a card, or half a card
-  function chW(part) { const t = (n) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(n)) || 0, m = document.querySelector('.main'), w = Math.min(m && m.clientWidth ? m.clientWidth - px(m, 'paddingLeft') - px(m, 'paddingRight') : t('--content-w'), t('--content-w')) - 2 * t('--sp-4') - 2 * t('--bw'); return Math.round(window.innerWidth <= 700 || part === 'card' ? w : part === 'half' ? (w - t('--sp-5')) / 2 : w * ch('share') / 100); }
+  function chW(part) { const t = (n) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(n)) || 0, m = document.querySelector('.main'), w = Math.min(m && m.clientWidth ? m.clientWidth - px(m, 'paddingLeft') - px(m, 'paddingRight') : t('--content-w'), t('--content-w')) - 2 * t('--sp-4') - 2 * t('--bw'); return Math.round((window.innerWidth <= 700 && part !== 'quarter') || part === 'card' ? w : part === 'side' ? (window.matchMedia('(max-width: 1023px)').matches ? w : (w + 2 * t('--sp-4') + 2 * t('--bw') - t('--sp-4')) / 3 - 2 * t('--sp-4') - 2 * t('--bw')) : part === 'quarter' ? (window.innerWidth <= 700 ? (w - t('--sp-5')) / 2 : (w - 3 * t('--sp-6')) / 4) : part === 'half' ? (w - t('--sp-5')) / 2 : w * ch('share') / 100); }
   const chH = (levels) => (window.innerWidth > 700 ? ch('h') : ch('h-phone') + (levels ? ch('h-sub') : 0)); // on a phone a second level adds its height
   const chSvg = (W, H, g, label) => `<svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(label)}">${g}</svg>`;
   const chRule = (x1, x2, y1, y2, cls) => `<line class="${cls}" x1="${x1.toFixed(1)}" x2="${x2.toFixed(1)}" y1="${y1.toFixed(1)}" y2="${y2.toFixed(1)}"/>`;
@@ -144,22 +144,21 @@
   const chKey = (l) => `<div class="ch-key">${l.map(([c, n, k]) => `<span><i class="sw ${k || ''}" style="--c:${c}"></i>${n}</span>`).join('')}</div>`;
 
   // ---------- shell ----------
-  // ---------- shared visuals: bar row, change, line chart, day strip, allocation bar, sparkline ----------
+  // ---------- shared visuals: bar row, change, line chart, day strip, allocation bar ----------
   // Money figures use the shared formatter; green and red appear only on the change figures, never on bars.
   const svgT = (x, y, txt, cls, anchor) => `<text class="${cls || 'axis'}" x="${x.toFixed(1)}" y="${y.toFixed(1)}"${anchor ? ` text-anchor="${anchor}"` : ''}>${esc(txt)}</text>`;
   // the change against a reference: arrow, sign and amount; cost = true means more is worse
   function changeH(d, cost, pct) {
-    if (d == null || isNaN(d) || Math.abs(d) < 0.5) return '<span class="br-c muted num">–</span>';
+    if (d == null || isNaN(d) || (pct == null && Math.abs(d) < 0.5)) return '<span class="br-c muted num">–</span>';
     const up = d > 0; const bad = cost === false ? !up : up; const txt = pct != null && isFinite(pct) ? Math.round(Math.abs(pct) * 100) + '%' : eur(Math.abs(d));
     return `<span class="br-c num ${bad ? 'neg' : 'pos'}"><span aria-hidden="true">${up ? '▲' : '▼'}</span> ${up ? '+' : '−'}${txt}</span>`;
   }
-  // one row style everywhere: label, amount, bar, tick at the usual amount, change, optional detail and sparkline
+  // one row style everywhere: label, amount, bar, tick at the usual amount, change, optional detail
   function barRow(o) {
     const mx = Math.max(1, o.max || Math.max(o.value || 0, o.usual || 0)); const w = Math.max(0, Math.min(100, (o.value || 0) / mx * 100)); const t = o.usual != null ? Math.max(0, Math.min(100, o.usual / mx * 100)) : null;
     const d = o.usual != null ? (o.value || 0) - o.usual : null;
-    const inner = `<span class="br-l">${o.label}</span><span class="br-v num">${o.fmt ? o.fmt(o.value) : eur(o.value)}</span><span class="br-bar" aria-hidden="true"><i style="width:${w.toFixed(1)}%"></i>${t != null ? `<u style="left:${t.toFixed(1)}%"></u>` : ''}</span>${o.right != null ? o.right : changeH(d, o.cost, o.pct && o.usual ? d / o.usual : null)}${o.spark ? `<span class="br-sp">${o.spark}</span>` : ''}`;
-    const cls = 'br-b' + (o.spark ? ' has-sp' : '');
-    return `<li class="br">${o.attrs ? `<button type="button" class="${cls}" ${o.attrs}>${inner}</button>` : `<div class="${cls}">${inner}</div>`}${(() => { const dt = [o.usual != null && o.ulabel !== '' ? (o.ulabel || 'Usual') + ' ' + eur(o.usual) : '', o.detail].filter(Boolean).join(' · '); return dt ? `<div class="br-d">${dt}</div>` : ''; })()}</li>`;
+    const inner = `<span class="br-l">${o.label}</span><span class="br-v num">${o.fmt ? o.fmt(o.value) : eur(o.value)}</span><span class="br-bar" aria-hidden="true"><i style="width:${w.toFixed(1)}%"></i>${t != null ? `<u style="left:${t.toFixed(1)}%"></u>` : ''}</span>${o.right != null ? o.right : changeH(d, o.cost, o.pct && o.usual ? d / o.usual : null)}`;
+        return `<li class="br">${o.attrs ? `<button type="button" class="br-b" ${o.attrs}>${inner}</button>` : `<div class="br-b">${inner}</div>`}${(() => { const dt = [o.usual != null && o.ulabel !== '' ? (o.ulabel || 'Usual') + ' ' + eur(o.usual) : '', o.detail].filter(Boolean).join(' · '); return dt ? `<div class="br-d">${dt}</div>` : ''; })()}</li>`;
   }
   // the days of a month: one bar per day
   function dayChart(o) {

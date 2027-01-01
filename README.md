@@ -88,6 +88,14 @@ The app then saves every change to Supabase and reloads changes from other devic
 
 **Another backend:** write an object with `init`, `get`, `set`, `list` and `remove` in `storage.js`, and pick it in the `Store` line at the bottom. No page needs to change.
 
+## Version 12.9
+- Steering uses the card of Wealth. Bills to come and Lowest cash open in a pop-up. Day to day shows the bars only.
+- Wealth is the past, by month; Forecast is the plan, by year. They are never mixed in one card. Current accounts show each day; savings, investments and locked accounts show the balance with what was paid in and taken out under it, in the same columns. "Plan" on an account opens it in Forecast.
+- Forecast shows your pace of the last 12 months beside the plan, and both dates on each goal.
+- Compare is gone: a chart shows one line, opened into its parts.
+- New in the engine: `pace`, `paceTo`, `invested`, `savings`, `overTime`, and for the plan `planOf`, `investedPlan`, `keptOf`. `lowestCash` also gives its accounts. The pages only show them.
+- Charts have one kit (`ch…` in `app-shell.js`). Every size, line and fade is in the charts part of `theme.css`, and `check-theme.js` checks the lines and fades of `styles.css`.
+
 ## Version 12.8
 - Month: Statement and Metrics come before Day to day.
 - Transactions: search and one Filters button. The sheet has the period, category, account, kind of line, direction, amount and order; what is on shows above the list. It replaces the three menus and the three boxes.

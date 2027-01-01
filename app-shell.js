@@ -15,11 +15,9 @@
   const eurSigned = (v) => (Math.round(v) > 0 ? '+' : '') + eur(v);
   // lists of payments: plain amounts, inflows marked with +
   const eurL = (v, dec) => (v > 0 ? '+' + eur(v, dec) : eur(Math.abs(v), dec));
-  const compact = (v) => { const a = Math.abs(v); const w = (x) => (v < 0 ? `(${x})` : x); if (Math.round(a) === 0) return '0'; if (a >= 1e6) return w((a / 1e6).toFixed(1).replace(/\.0$/, '') + ' M€'); if (a >= 1e4) return w(Math.round(a / 1e3) + ' k€'); return w(frNum(Math.round(a), 0) + ' €'); };
   const todayISO = () => isoD(new Date());
   const isoD = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
-  const fold = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, '');
   const pctS = (v) => `${Math.round(v * 100)}%`;
   const pct1 = (v) => (v == null ? '<span class="muted">–</span>' : `${(v * 100).toFixed(1)}%`); // returns and rates
   const tmNum = (v, tot) => (v == null ? '<span class="muted">–</span>' : Math.abs(v) < 0.5 && !tot ? '<span class="muted">–</span>' : eur(v).replace(/[\s\u00a0\u202f]*€/, ''));
@@ -60,7 +58,7 @@
 
   // ---------- saving: every read and write goes through Store (storage.js) ----------
   // keys: ledger (everything but the two below), file/<id> (one bank file with its lines), entry/<id> (one typed entry), safety/* (copies taken before an import or an update)
-  const APP_VERSION = '12.8', SCHEMA = 2, SAFE = 'safety/', BEFORE_IMPORT = SAFE + 'before-import', BEFORE_12 = SAFE + 'before-12';
+  const APP_VERSION = '12.9', SCHEMA = 2, SAFE = 'safety/', BEFORE_IMPORT = SAFE + 'before-import', BEFORE_12 = SAFE + 'before-12';
   let sync = 'starting', loaded = false, timer = 0, writing = false, dirty = false; // nothing is written before the saved data has loaded
   const ONLINE = () => Store.backend !== 'local';
   function setSync(x) { const prev = sync; sync = x; ['sync', 'sync-side'].forEach((id) => { const el = document.getElementById(id); if (el) el.outerHTML = syncPill(id === 'sync-side'); }); if (x !== prev && x === 'error') toast('Last save failed'); }
@@ -126,6 +124,25 @@
     return t;
   }
 
+  // the chart kit: every graph is drawn with these, and every size comes from theme.css (--ch-…), one unit = one pixel
+  const chSizes = {}, ch = (n) => (n in chSizes ? chSizes[n] : (chSizes[n] = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ch-' + n)) || 0));
+  const px = (el, k) => parseFloat(getComputedStyle(el)[k]) || 0;
+  // the width a graph gets: a card, the graph side of a card, or half a card
+  function chW(part) { const t = (n) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(n)) || 0, m = document.querySelector('.main'), w = Math.min(m && m.clientWidth ? m.clientWidth - px(m, 'paddingLeft') - px(m, 'paddingRight') : t('--content-w'), t('--content-w')) - 2 * t('--sp-4') - 2 * t('--bw'); return Math.round(window.innerWidth <= 700 || part === 'card' ? w : part === 'half' ? (w - t('--sp-5')) / 2 : w * ch('share') / 100); }
+  const chH = (levels) => (window.innerWidth > 700 ? ch('h') : ch('h-phone') + (levels ? ch('h-sub') : 0)); // on a phone a second level adds its height
+  const chSvg = (W, H, g, label) => `<svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(label)}">${g}</svg>`;
+  const chRule = (x1, x2, y1, y2, cls) => `<line class="${cls}" x1="${x1.toFixed(1)}" x2="${x2.toFixed(1)}" y1="${y1.toFixed(1)}" y2="${y2.toFixed(1)}"/>`;
+  const chAxis = (low, top, y, W, n, f) => niceTicks(low, top, n).filter((t) => t <= top && t >= low).map((t) => chRule(ch('left'), W, y(t), y(t), t ? 'grid' : 'base') + svgT(ch('left') - 10, y(t) + 4, (f || frNum)(t), 'axis', 'end')).join('');
+  const chBarW = (slot) => Math.min(ch('bar'), slot * ch('fill'));
+  // a bar from one value to another; the end away from zero is round
+  function chBar(cx, w, y0, y1, c, flat) { const up = y1 < y0, h = Math.abs(y1 - y0), r = flat ? 0 : Math.min(ch('r'), h, w / 2), d = up ? -1 : 1; return h < 0.5 ? '' : `<path d="M${(cx - w / 2).toFixed(1)},${y0.toFixed(1)}v${(d * (h - r)).toFixed(1)}q0,${d * r} ${r},${d * r}h${(w - 2 * r).toFixed(1)}q${r},0 ${r},${-d * r}v${(-d * (h - r)).toFixed(1)}z" fill="${c}"/>`; }
+  // faded bars stand on the card colour, so the grid never shows through them
+  const chFade = (q, cls) => (cls && q ? q.replace(/fill="[^"]*"/g, 'fill="var(--card)"') + `<g class="${cls}">${q}</g>` : q);
+  const chDot = (x, y, cls) => `<circle class="ch-dot ${cls || ''}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${ch('dot')}"/>`;
+  const chPath = (l) => 'M' + l.map(([a, b]) => `${a.toFixed(1)},${b.toFixed(1)}`).join('L');
+  // the key of a graph: the same swatch as the rows. [[colour, name, kind]], kind = '' | 'line' | 'dash'
+  const chKey = (l) => `<div class="ch-key">${l.map(([c, n, k]) => `<span><i class="sw ${k || ''}" style="--c:${c}"></i>${n}</span>`).join('')}</div>`;
+
   // ---------- shell ----------
   // ---------- shared visuals: bar row, change, line chart, day strip, allocation bar, sparkline ----------
   // Money figures use the shared formatter; green and red appear only on the change figures, never on bars.
@@ -144,45 +161,28 @@
     const cls = 'br-b' + (o.spark ? ' has-sp' : '');
     return `<li class="br">${o.attrs ? `<button type="button" class="${cls}" ${o.attrs}>${inner}</button>` : `<div class="${cls}">${inner}</div>`}${(() => { const dt = [o.usual != null && o.ulabel !== '' ? (o.ulabel || 'Usual') + ' ' + eur(o.usual) : '', o.detail].filter(Boolean).join(' · '); return dt ? `<div class="br-d">${dt}</div>` : ''; })()}</li>`;
   }
-  // running totals by day: series = [{ vals, dash: '' | '6 4' | '1 4', color, w, end: label }], hline = { v, label }
-  function dayLineSvg(o) {
-    const W = 760, H = 250, m = { l: 8, r: 8, t: 30, b: 28 }; const pw = W - m.l - m.r, ph = H - m.t - m.b; const n = o.n;
-    const vals = [].concat(...o.series.map((s) => s.vals.filter((v) => v != null)), o.hline ? [o.hline.v] : []); const ticks = niceTicks(0, Math.max(1, ...vals), 4); const top = ticks[ticks.length - 1];
-    const x = (i) => m.l + ((i + 0.5) / n) * pw, y = (v) => m.t + ph - (v / top) * ph; let g = '';
-    ticks.forEach((t) => { g += `<line class="grid" x1="${m.l}" x2="${W - m.r}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}"/>` + (t > 0 ? svgT(m.l, y(t) - 5, compact(t), 'axis', 'start') : ''); }); // scale labels sit on the grid lines, so both charts can use the full card width
-    [0, 6, 13, 20, n - 1].filter((d, i, a) => d < n && a.indexOf(d) === i).forEach((d) => { g += svgT(x(d), H - 8, o.start ? String(+C.dayAdd(o.start, d).slice(8)) : String(d + 1), 'axis', 'middle'); });
-    const ends = [], lab = [];
-    if (o.hline) { g += `<line class="grid" x1="${m.l}" x2="${W - m.r}" y1="${y(o.hline.v).toFixed(1)}" y2="${y(o.hline.v).toFixed(1)}" stroke="var(--ink-3)" stroke-dasharray="2 3"/>`; ends.push({ yy: y(o.hline.v), xx: W - m.r, t: o.hline.label, c: 'var(--muted)' }); }
-    if (o.today != null) g += `<line class="today" x1="${x(o.today).toFixed(1)}" x2="${x(o.today).toFixed(1)}" y1="${m.t}" y2="${m.t + ph}"/>`;
-    o.series.forEach((s) => { const ix = s.vals.map((v, i) => (v != null ? i : -1)).filter((i) => i >= 0); if (ix.length < 2) return; g += `<path d="M${ix.map((i) => x(i).toFixed(1) + ',' + y(s.vals[i]).toFixed(1)).join('L')}" class="ln" fill="none" stroke="${s.color}" style="stroke-width:${s.w || 2}" ${s.dash ? `stroke-dasharray="${s.dash}"` : ''}/>`; if (s.end) lab.push({ yy: y(s.vals[ix[ix.length - 1]]), xx: x(ix[ix.length - 1]), t: s.end, c: s.color }); });
-    lab.sort((p, q) => p.yy - q.yy); lab.forEach((e, i) => { g += svgT(e.xx - 6, i === 0 || e.yy + 17 > H - m.b ? e.yy - 9 : e.yy + 17, e.t, 'cap', 'end').replace('class="cap"', 'class="cap" fill="' + e.c + '"'); }); // end labels sit inside the plot: the higher line above, the other below
-    ends.sort((a, b) => a.yy - b.yy); let prev = -99; ends.forEach((e) => { const yy = Math.max(e.yy, prev + 13); prev = yy; g += svgT(e.xx + 6, yy + 4, e.t, 'cap').replace('class="cap"', 'class="cap" fill="' + e.c + '"'); });
-    return `<svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(o.aria)}">${g}</svg>`;
-  }
-  // one small bar per day; away days are lighter; the three largest days carry their amount
-  function dayStripSvg(vals, away, startDate, aria) {
-    const W = window.innerWidth < 700 ? 326 : 850, H = 128, m = { l: 0, r: 0, t: 22, b: 20 }; const n = vals.length, pw = W - m.l - m.r, ph = H - m.t - m.b; const mx = Math.max(1, ...vals); const slot = pw / n, bw = Math.max(2, slot * 0.7);
-    const top3 = vals.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).filter((p) => p[0] > 0).map((p) => p[1]).reduce((l, i) => (l.length < 3 && l.every((q) => Math.abs(q - i) * slot >= 44) ? l.concat(i) : l), []); let g = `<line class="base" x1="${m.l}" x2="${W - m.r}" y1="${m.t + ph}" y2="${m.t + ph}"/>`;
-    vals.forEach((v, i) => { const h = Math.max(v > 0 ? 1.5 : 0, (v / mx) * ph); const cx = m.l + slot * i + slot / 2; g += `<rect x="${(cx - bw / 2).toFixed(1)}" y="${(m.t + ph - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="1.5" fill="${away.has(i) ? 'var(--s4)' : 'var(--s1)'}" opacity="${away.has(i) ? 0.55 : 1}"/>`; if (top3.includes(i)) g += svgT(cx, m.t + ph - h - 5, compact(v), 'cap', 'middle'); });
-    [0, 6, 13, 20, n - 1].filter((i, k, a) => i < n && a.indexOf(i) === k).forEach((i) => { g += svgT(m.l + slot * i + slot / 2, H - 5, String(+C.dayAdd(startDate, i).slice(8)), 'axis', 'middle'); });
-    return `<svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(aria)}">${g}</svg>`;
+  // the days of a month: one bar per day
+  function dayChart(o) {
+    const W = chW('card'), L = ch('left'), n = o.vals.length, slot = (W - L) / n, bw = chBarW(slot), cx = (i) => L + slot * (i + 0.5), T = ch('top'), days = (y) => [0, 7, 14, 21, n - 1].map((i) => svgT(cx(i), y, String(+C.dayAdd(o.start, i).slice(8)), 'axis', 'middle')).join('');
+    const H = 148, z = H - ch('foot'), mx = Math.max(1, ...o.vals), y = (v) => z - (z - T) * v / mx, max = (i) => o.vals[i] >= Math.max(o.vals[i - 1] || 0, o.vals[i + 1] || 0);
+    const top3 = o.vals.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).filter(([v, i]) => v > 0 && max(i)).map((p) => p[1]).reduce((l, i) => (l.length < 3 && l.every((q) => Math.abs(q - i) * slot >= 44) ? l.concat(i) : l), []);
+    const both = o.vals.some((v, i) => v > 0 && !o.away.has(i)) && o.vals.some((v, i) => v > 0 && o.away.has(i)); return (both ? chKey([['var(--ch-main)', 'At home'], ['var(--ch-in)', 'Away']]) : '') + chSvg(W, H, chAxis(0, mx, y, W, 2) + o.vals.map((v, i) => (v > 0 ? chBar(cx(i), bw, z, Math.min(y(v), z - 1.5), o.away.has(i) ? 'var(--ch-in)' : 'var(--ch-main)') : '') + (top3.includes(i) ? svgT(cx(i), y(v) - 6, frNum(Math.round(v)), 'cap', 'middle') : '')).join('') + days(H - 6), o.aria);
   }
   // a card of second rank: folded, with its figure in sight
   const foldCard = (k, title, figure, note, body) => `<section class="card"><details data-k="${k}"${ui.dOpen[k] ? ' open' : ''}><summary><h2 class="inl">${title}</h2><span class="muted sm"><b class="ink">${figure}</b> ${note}</span></summary>${body}</details></section>`;
 
-  // ---------- the chart card of Over time, Wealth and Forecast: one line opened into its parts, or up to three compared ----------
+  // ---------- the chart card of Over time, Wealth and Forecast: one line opened into its parts ----------
   // a line is an id: in.*, cost.*, cat:<category>, left, leftx (left over without bonus), m:<metric>; or a balance: wealth, g:<group>, a:<account>
   // a column is a month ('2026-12') or, on Forecast, a year of the plan ('y2027'), shown as a month on average; what is not final is faded: the open month, an estimated balance, the plan
-  const OC_MAX = 3, OC_COL = ['var(--s1)', 'var(--amber)', 'var(--s3)'], OC_COUNT = ['cushion', 'awayDays', 'groceryTrips', 'eatingTimes'];
+  const OC_COUNT = ['cushion', 'awayDays', 'groceryTrips', 'eatingTimes'];
   // parts: blue for the everyday groups, grey for what comes and goes (family, trips, tax)
   const OC_PART = ['var(--s5)', 'var(--t2)', 'var(--s2)', 'var(--n1)', 'var(--n2)', 'var(--n3)'];
-  // each page keeps its own lines, months and chosen column
-  const ocS = () => { const all = ui.ocV || (ui.ocV = {}); return all[ui.view] || (all[ui.view] = { sel: [ui.view === 'time' ? 'cost.total' : 'wealth'], n: 12, at: null }); };
-  const ocSel = () => ocS().sel, ocN = () => ocS().n, ocShow = (id) => { ocS().sel = [id]; ui.ocMenu = null; };
-  const ocStock = (id) => id === 'wealth' || /^[ga]:/.test(id), ocYear = (k) => k[0] === 'y', ocLab = (k) => (ocYear(k) ? fcYear(k).code : ML(k));
-  // a line keeps its colour while it is on the chart, whatever is removed around it
-  function ocSlots(sel) { const old = ocS().slot || {}, now = {}; sel.forEach((id) => { if (old[id] != null) now[id] = old[id]; }); sel.forEach((id) => { if (now[id] == null) now[id] = [0, 1, 2].find((n) => !Object.values(now).includes(n)); }); return (ocS().slot = now); }
+  // each page keeps its own line, months and chosen column
+  const ocS = () => { const all = ui.ocV || (ui.ocV = {}); return all[ui.view] || (all[ui.view] = { id: ui.view === 'time' ? 'cost.total' : 'wealth', n: 12, at: null }); };
+  const ocId = () => ocS().id, ocN = () => ocS().n, ocShow = (id) => { ocS().id = id; ui.ocMenu = null; };
+  const ocStock = (id) => id === 'wealth' || /^[ga]:/.test(id), ocYear = (k) => k[0] === 'y', ocFy = (k) => ocYear(k) || (ui.view === 'forecast' && ocStock(ocId())), ocLab = (k) => (ocYear(k) ? fcYear(k).code : ocFy(k) ? yearCode(fyOf(k), 'A') : ML(k)); // on Forecast a balance reads year by year
   const ocName = (id) => ({ left: 'Left over', leftx: 'Left over without bonus', 'in.total': 'Money in', 'in.pay': 'Net pay', 'in.bonus': 'Bonus', 'in.other': 'Other income', 'cost.total': 'Costs', rest: 'Other', wealth: 'Net worth' }[id] || (id.startsWith('g:') ? GRP.find((g) => g[0] === id.slice(2))[1] : id.startsWith('a:') ? accName(id.slice(2)) : id.startsWith('cat:') ? id.slice(4) : id.startsWith('m:') ? OT_METRICS.find((m) => m[1] === id.slice(2))[0] : (C.BUCKET6.find(([b]) => b === id.slice(5)) || [id, id])[1]));
+  const ocGrp = (id) => (id[0] === 'g' ? id.slice(2) : grpOf(acc(id.slice(2)))); // the group a balance belongs to
   const ocUp = (id) => (id.startsWith('g:') ? 'wealth' : id.startsWith('a:') ? 'g:' + grpOf(acc(id.slice(2))) : id.startsWith('cat:') ? 'cost.' + C.bucket6Of(id.slice(4)) : /^cost\.(?!total)/.test(id) ? 'cost.total' : /^in\.(?!total)/.test(id) ? 'in.total' : null);
   const ocUnit = (id) => (ocStock(id) ? 'balance' : id === 'm:rate' ? '%' : OC_COUNT.includes(id.slice(2)) ? 'n' : '€');
   const ocFmt = (id) => ({ '%': pctS, n: (v) => String(Math.round(v * 10) / 10), '€': eur, balance: eur }[ocUnit(id)]);
@@ -191,7 +191,7 @@
   const ocWorth = (k, id) => { const b = worthOf(k); return id === 'wealth' ? b.total : id[0] === 'g' ? groupSums(b)[id.slice(2)] || 0 : k[0] === 'y' && acc(id.slice(2)).type === 'cash' ? null : b[id.slice(2)] || 0; };
   const ocVal = (k, id) => (ocStock(id) ? ocWorth(k, id) : ocYear(k) ? ocGet(fcYear(k).fig, id) / 12 : ocGet(pl(k), id));
   function ocParts(id, ks) {
-    if (id === 'wealth') return GRP.map(([g]) => 'g:' + g).filter((g) => ks.some((k) => Math.abs(ocVal(k, g)) >= 0.5)); if (id.startsWith('g:')) return byType().filter((a) => grpOf(a) === id.slice(2)).map((a) => 'a:' + a.id).filter((a) => ks.some((k) => Math.abs(ocVal(k, a) || 0) >= 0.5)); if (ui.view === 'forecast' && id !== 'cost.total' && id !== 'in.total') return [];
+    if (id === 'wealth') return GRP.map(([g]) => 'g:' + g).filter((g) => ks.some((k) => Math.abs(ocVal(k, g)) >= 0.5)); if (id === 'g:cur' && ui.view === 'forecast') return []; if (id.startsWith('g:')) return byType().filter((a) => grpOf(a) === id.slice(2)).map((a) => 'a:' + a.id).filter((a) => ks.some((k) => Math.abs(ocVal(k, a) || 0) >= 0.5)); if (ui.view === 'forecast' && id !== 'cost.total' && id !== 'in.total') return [];
     if (id === 'cost.total') return C.BUCKET6.map(([b]) => 'cost.' + b); if (id === 'in.total') return ['in.pay', 'in.bonus', 'in.other']; if (!id.startsWith('cost.')) return [];
     const all = book().period(ks).cats, sum = (c) => all[c], l = Object.keys(all).filter((c) => C.bucket6Of(c) === id.slice(5) && sum(c) >= 1).sort((x, y) => sum(y) - sum(x)).map((c) => 'cat:' + c);
     return l.length > 6 ? l.slice(0, 5).concat('rest') : l;
@@ -200,54 +200,74 @@
   const ocOf = (src, id) => (Array.isArray(src) ? ocMean(id, src) : ocVal(src, id)), ocPart = (src, id, parts, x) => (x === 'rest' ? ocOf(src, id) - C.sum(parts, (q) => (q === 'rest' ? 0 : ocOf(src, q))) : ocOf(src, x));
   const ocPartCol = (parts, p) => (p.startsWith('g:') ? GRP.find((g) => 'g:' + g[0] === p)[2] : OC_PART[parts.indexOf(p) % OC_PART.length]);
   // def = the column whose values show when none is chosen: today for a balance, the first year of the plan for a cost or an income, the last one for wealth
-  function ocData(sel) {
-    const fc = ui.view === 'forecast', stock = ocStock(sel[0]), closed = otClosed().slice(ocN() ? -ocN() : 0), one = sel.length === 1, plan = fc ? fcRun().years.map((y) => 'y' + y.year) : [], ks = (stock || (one && !fc) || !closed.length ? closed.concat(D.now.key) : closed).concat(plan), parts = one ? ocParts(sel[0], ks) : [];
-    return { closed, one, stock, ks, parts: parts.length > 1 ? parts : [], at: ks.includes(ocS().at) ? ocS().at : null, def: fc ? plan[stock ? plan.length - 1 : 0] : stock ? D.now.key : null };
+  function ocData(id) {
+    const fc = ui.view === 'forecast', stock = ocStock(id), closed = fc && stock ? otClosed().filter((k) => k.slice(5) === '10') : otClosed().slice(ocN() ? -ocN() : 0), plan = fc ? fcRun().years.map((y) => 'y' + y.year) : [], ks = (fc && closed.length ? closed : closed.concat(D.now.key)).concat(plan), parts = ocParts(id, ks);
+    if (stock && !fc && parts.length < 2 && id !== 'wealth') { const z = ks.findIndex((k) => Math.abs(ocVal(k, id)) >= 0.5); if (z > 1) ks.splice(0, Math.min(z - 1, ks.length - 6)); } // a young account starts where it starts
+    return { closed, stock, ks, parts: parts.length > 1 ? parts : [], at: ks.includes(ocS().at) ? ocS().at : null, def: fc ? plan[stock ? plan.length - 1 : 0] : stock ? D.now.key : null };
   }
   function ocMean(id, closed) { if (ocStock(id)) return ocVal(D.now.key, id); const p = book().period(closed, true); return p && ocGet(p, id); }
-  function ocChart(sel, d) {
-    const { closed, one, stock, ks, parts, at } = d, phone = window.innerWidth < 700, W = phone ? 326 : 556, H = phone ? 250 : 344, L = stock ? 56 : 44, T = 12, B = 38, slot = (W - L) / ks.length, bw = Math.min(28, slot * 0.62), f = ocFmt(sel[0]), money = ['€', 'balance'].includes(ocUnit(sel[0])), soft = (k) => ocYear(k) || k === D.now.key || (stock && worthEst(k)), cut = ks.findIndex(ocYear), slots = ocSlots(sel);
-    const vals = sel.map((id) => ks.map((k) => ocVal(k, id))), all = vals.flat().filter((v) => v != null), top = Math.max(1e-6, ...all) * 1.04, low = Math.min(0, ...all) * 1.08, y = (v) => T + (H - T - B) * (top - v) / (top - low), cx = (i) => L + slot * (i + 0.5);
-    let g = niceTicks(low, top, 4).filter((t) => t <= top && t >= low).map((t) => `<line class="${t ? 'grid' : 'base'}" x1="${L}" x2="${W}" y1="${y(t)}" y2="${y(t)}"/>` + svgT(L - 10, y(t) + 4, money ? frNum(t) : f(t), 'axis', 'end')).join('');
-    const st = slot < 24 ? (cut > 0 ? 4 : 2) : slot < 32 ? 2 : 1; ks.forEach((k, i) => { const l = ocLab(k), on = k === at, shown = at && st > 1 ? on || (i % st === 0 && Math.abs(ks.indexOf(at) - i) > 1) : (ocYear(k) ? ks.length - 1 - i : cut > 0 && cut - i < st ? 1 : i) % st === 0; if (shown) g += svgT(cx(i), H - B + 18, ocYear(k) ? l.slice(0, 4) : l.slice(0, 3), on ? 'cap' : 'axis', 'middle'); if (!ocYear(k) && (i === 0 || (l.startsWith('Jan') && i > 1 && shown))) g += svgT(Math.min(cx(i), W - 14), H - B + 33, '20' + l.slice(-2), 'axis', 'middle'); });
-    const top4 = (x, y0, w, h, c) => { const r = Math.min(4, h, w / 2); return `<path d="M${x.toFixed(1)},${(y0 + h).toFixed(1)}v${-(h - r).toFixed(1)}q0,${-r} ${r},${-r}h${(w - 2 * r).toFixed(1)}q${r},0 ${r},${r}v${(h - r).toFixed(1)}z" fill="${c}"/>`; };
-    if (one) ks.forEach((k, i) => {
-      const v = vals[0][i], x = cx(i) - bw / 2; if (!v) return; let q = '';
-      if (v < 0) q = `<rect x="${x.toFixed(1)}" y="${y(0).toFixed(1)}" width="${bw.toFixed(1)}" height="${(y(v) - y(0)).toFixed(1)}" rx="3" fill="var(--s3)"/>`;
-      else { const z = (parts.length ? parts.map((p) => [Math.max(0, ocPart(k, sel[0], parts, p) || 0), ocPartCol(parts, p)]) : [[v, stock && sel[0] !== 'wealth' ? GRP.find((q) => q[0] === (sel[0][0] === 'g' ? sel[0].slice(2) : grpOf(acc(sel[0].slice(2)))))[2] : 'var(--s1)']]).filter(([n]) => n > 0), sc = v / C.sum(z, ([n]) => n); let a0 = 0; const last = z.map(([n]) => y(0) - y(n * sc) > 3).lastIndexOf(true); z.forEach(([n, c], j) => { const y1 = y(a0 + n * sc), h = y(a0) - y1 - (j ? 1.5 : 0); a0 += n * sc; if (h > 0.5 && j <= last) q += j === last ? top4(x, y1, bw, h, c) : `<rect x="${x.toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="${c}"/>`; }); }
-      g += `<g class="${at ? (k === at ? '' : 'oc-off') : soft(k) ? 'oc-now' : ''}">${q}</g>`;
-    });
-    else {
-      if (at) g += `<line class="oc-at" x1="${cx(ks.indexOf(at))}" x2="${cx(ks.indexOf(at))}" y1="${T}" y2="${H - B}"/>`;
-      vals.forEach((vs, j) => { const c = OC_COL[slots[sel[j]]], pts = vs.map((v, i) => (v == null ? null : [cx(i), y(v), i])).filter(Boolean); if (!pts.length) return; g += `<path class="ln oc-ln" d="M${pts.map(([a, b]) => `${a.toFixed(1)},${b.toFixed(1)}`).join('L')}" style="stroke:${c}"/>`; const e = at ? pts.find((p) => p[2] === ks.indexOf(at)) : pts[pts.length - 1]; if (e) g += `<circle class="oc-dot" cx="${e[0].toFixed(1)}" cy="${e[1].toFixed(1)}" r="5" fill="${c}"/>`; });
+  function ocChart(id, d, o = {}) {
+    const { closed, stock, ks, parts, at } = d, W = chW(), fl = o.flow, H = chH(fl) - (o.key ? ch('key') : 0), L = ch('left'), T = o.key ? 8 : ch('top'), B = ch('foot') + (ks.some((k) => !ocFy(k)) ? ch('line-h') : 0), slot = (W - L) / ks.length, bw = chBarW(slot), f = ocFmt(id), money = ['€', 'balance'].includes(ocUnit(id)), soft = (k) => ocYear(k) || k === D.now.key || (stock && worthEst(k)), cut = ks.findIndex(ocYear);
+    const vals = ks.map((k) => ocVal(k, id)), all = vals.filter((v) => v != null), ins = fl ? fl.ms.map((m) => m.in) : [], outs = fl ? fl.ms.map((m) => m.out) : [], top = Math.max(1e-6, ...all), low = Math.min(0, ...all) * 1.08, z2 = H - B - (fl ? ch('h-sub') : 0), y = (v) => T + (z2 - T) * (top - v) / (top - low), cx = (i) => L + slot * (i + 0.5);
+    let g = chAxis(low, top, y, W, 4, money ? frNum : f);
+    const st = slot < 24 ? (cut > 0 ? 4 : 2) : slot < 32 ? 2 : 1; ks.forEach((k, i) => { const l = ocLab(k), on = k === at, shown = at && st > 1 ? on || (i % st === 0 && Math.abs(ks.indexOf(at) - i) > 1) : (ocYear(k) ? ks.length - 1 - i : cut > 0 && cut - i < st ? 1 : i) % st === 0; if (shown) g += svgT(cx(i), H - B + 18, ocFy(k) ? l.slice(0, 4) : l.slice(0, 3), on ? 'cap' : 'axis', 'middle'); if (!ocFy(k) && (i === 0 || (l.startsWith('Jan') && i > 1 && shown))) g += svgT(Math.min(cx(i), W - 14), H - B + 18 + ch('line-h'), '20' + l.slice(-2), 'axis', 'middle'); });
+    // money in and out: a second level under the balance, in the same columns
+    if (fl) {
+      const hi = Math.max(1, fl.line || 0, ...ins), lo = Math.min(0, ...outs), a = z2 + 16, yf = (v) => a + (H - B - a) * (hi - v) / (hi - lo), tk = niceTicks(0, hi, 2).filter((t) => t <= hi).pop();
+      g += [tk, 0].map((t) => chRule(L, W, yf(t), yf(t), t ? 'grid' : 'base') + svgT(L - 10, yf(t) + 4, frNum(t), 'axis', 'end')).join('');
+      fl.ms.forEach((m) => { const i = ks.indexOf(m.k), b = (v, c) => (Math.abs(v) < 0.5 ? '' : chBar(cx(i), bw, yf(0), v > 0 ? Math.min(yf(v), yf(0) - 1) : Math.max(yf(v), yf(0) + 1), c)); if (i >= 0) g += chFade(b(m.in, 'var(--ch-in)') + b(m.out, 'var(--ch-out)'), at ? (m.k === at ? '' : 'ch-off') : m.k === D.now.key ? 'ch-soft' : ''); });
+      if (fl.line) g += chRule(L, W, yf(fl.line), yf(fl.line), 'ch-dash');
     }
+    ks.forEach((k, i) => {
+      const v = vals[i], x = cx(i); if (!v) return; let q = '';
+      if (v < 0) q = chBar(x, bw, y(0), y(v), 'var(--s3)');
+      else { const z = (o.split ? o.split(k) : parts.length ? parts.map((p) => [Math.max(0, ocPart(k, id, parts, p) || 0), ocPartCol(parts, p)]) : [[v, stock && id !== 'wealth' ? GRP.find((q) => q[0] === ocGrp(id))[2] : 'var(--ch-main)']]).filter(([n]) => n > 0), sc = v / C.sum(z, ([n]) => n); let a0 = 0; const last = z.map(([n]) => y(0) - y(n * sc) > (o.split ? 0.5 : 3)).lastIndexOf(true); z.forEach(([n, c], j) => { const y1 = y(a0 + n * sc), h = y(a0) - y1 - (j && !o.split ? ch('gap') : 0); a0 += n * sc; if (h > 0.5 && j <= last) q += chBar(x, bw, y1 + h, y1, c, j < last); }); }
+      g += chFade(q, at ? (k === at ? '' : 'ch-off') : soft(k) ? 'ch-soft' : '');
+    });
     if (cut > 0) g += `<line class="today" x1="${(L + slot * cut).toFixed(1)}" x2="${(L + slot * cut).toFixed(1)}" y1="${T}" y2="${H - B}"/>`;
-    if (one && !stock) { const m = ocMean(sel[0], closed); if (m != null) g += `<line class="oc-avg" x1="${L}" x2="${W}" y1="${y(m)}" y2="${y(m)}"/>`; }
+    if (!stock) { const m = ocMean(id, closed); if (m != null) g += `<line class="ch-dash" x1="${L}" x2="${W}" y1="${y(m)}" y2="${y(m)}"/>`; }
+    if (o.pace) { const ds = ks.map((k) => Date.parse(book().range(ocYear(k) ? k.slice(1) + '-10' : k).to)), xAt = (t) => { const i = Math.min(ds.length - 2, Math.max(0, ds.findIndex((q) => q >= t) - 1)); return cx(i + (t - ds[i]) / (ds[i + 1] - ds[i])); }, P = o.pace; g += `<line class="ch-dash" x1="${xAt(Date.parse(P.from))}" x2="${cx(ks.length - 1)}" y1="${y(P.start)}" y2="${y(P.at)}"/>`; goalStatus().filter((q) => !q.accounts && q.date && !q.reached).forEach((q) => { const a = xAt(Date.parse(q.date)); g += chDot(a, y(q.target)) + svgT(a - 2, y(q.target) - 10, frNum(q.target), 'cap', 'end'); }); }
     g += ks.map((k, i) => `<rect class="oc-hit" data-ot="oc-at" data-v="${k}" x="${(cx(i) - slot / 2).toFixed(1)}" y="0" width="${slot.toFixed(1)}" height="${H}"/>`).join('');
-    return `<svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(sel.map((id, j) => `${ocName(id)}: ${ks.map((k, i) => `${ocLab(k)} ${vals[j][i] == null ? 'none' : f(vals[j][i])}`).join(', ')}`).join('. '))}">${g}</svg>`;
+    return chSvg(W, H, g, `${ocName(id)}: ${ks.map((k, i) => `${ocLab(k)} ${vals[i] == null ? 'none' : f(vals[i])}`).join(', ')}`);
   }
-  function ocMenu(sel, add) {
-    const cats = [...new Set(otClosed().concat(D.now.key).flatMap((k) => Object.entries(pl(k).cats).filter(([, v]) => Math.abs(v) >= 0.5).map(([c]) => c)))].sort((a, b) => a.localeCompare(b)), ok = (id) => !add || ocUnit(id) === ocUnit(sel[0]);
-    const opt = (id, sub) => { if (!ok(id)) return ''; const on = sel.includes(id); return `<button type="button" role="option" aria-selected="${on}" class="oc-o${sub ? ' sub' : ''}${on ? ' on' : ''}" data-ot="${add ? 'oc-pick' : 'oc-only'}" data-v="${esc(id)}"><span>${esc(ocName(id))}</span>${on ? icon('check', 'sm') : ''}</button>`; }, grp = (l, items) => (items.join('') ? `<div class="oc-gr"><div class="oc-gt">${l}</div>${items.join('')}</div>` : '');
+  function ocMenu(cur) {
+    const cats = [...new Set(otClosed().concat(D.now.key).flatMap((k) => Object.entries(pl(k).cats).filter(([, v]) => Math.abs(v) >= 0.5).map(([c]) => c)))].sort((a, b) => a.localeCompare(b));
+    const opt = (id, sub) => { const on = id === cur; return `<button type="button" role="option" aria-selected="${on}" class="oc-o${sub ? ' sub' : ''}${on ? ' on' : ''}" data-ot="oc-only" data-v="${esc(id)}"><span>${esc(ocName(id))}</span>${on ? icon('check', 'sm') : ''}</button>`; }, grp = (l, items) => (items.join('') ? `<div class="oc-gr"><div class="oc-gt">${l}</div>${items.join('')}</div>` : '');
     const accs = GRP.flatMap(([g]) => [opt('g:' + g), ...byType().filter((x) => grpOf(x) === g && !(ui.view === 'forecast' && x.type === 'cash') && otClosed().concat(D.now.key).some((k) => Math.abs(ocVal(k, 'a:' + x.id)) >= 0.5)).map((x) => opt('a:' + x.id, 1))]), fc = ui.view === 'forecast';
     const worth = ui.view === 'time' ? '' : grp('Wealth', [opt('wealth'), ...accs]), flows = ui.view === 'worth' ? '' : `${grp('Result', (fc ? ['left'] : ['left', 'leftx', 'm:rate']).map((x) => opt(x)))}${grp('Money in', ['in.total', 'in.pay', 'in.bonus', 'in.other'].map((x) => opt(x)))}${grp('Costs', [opt('cost.total'), ...C.BUCKET6.flatMap(([b]) => [opt('cost.' + b), ...(fc ? [] : cats.filter((c) => C.bucket6Of(c) === b).map((c) => opt('cat:' + c, 1)))])])}${fc ? '' : grp('Habits', OT_METRICS.filter((m) => m[1] !== 'rate').map((m) => opt('m:' + m[1])))}`;
-    return `<div class="oc-menu" role="listbox" aria-label="${add ? 'Compare with' : 'Show'}">${worth}${flows}</div>`;
+    return `<div class="oc-menu" role="listbox" aria-label="Show">${worth}${flows}</div>`;
   }
-  // what one account earned since it is first known here, beside what the plan expects; the room left under a ceiling
-  function ocAccount(id) {
-    const a = acc(id), p = book().position(id), gains = ['invested', 'locked'].includes(a.type), out = []; if (!p) return out;
-    if (gains) out.push(['Paid in', eur(p.start + p.paid)], ['Gain', eurT(p.gain)], ['Return so far', p.rate != null && pct1(p.rate)], ['Return, last 12 months', p.last12 != null && pct1(p.last12)]); out.push(['Return planned', a.return != null && pct1(a.return)], ['Room left', a.limit && eur(Math.max(0, a.limit - p.value))]);
-    const day = (d) => `${fmtDate(d)} ${d.slice(0, 4)}`, seen = book().balance(id, D.today).confirmed; return out.concat([['Followed since', day(p.from)], ['Checked', seen && day(seen)]]).filter(([, v]) => v);
+  // ---------- what matters for each kind of money, and the drawing that answers it ----------
+  // a balance day by day: how close to zero it gets
+  function dayLine(Y) {
+    const W = chW(), H = chH(), L = ch('left'), T = ch('top'), B = ch('foot'), P = Y.days, n = P.length - 1, hi = Math.max(1, Y.high.amount), lo = Math.min(0, Y.low.amount * 1.3), y = (v) => T + (H - T - B) * (hi - v) / (hi - lo), x = (i) => L + (W - L - ch('dot')) * i / n, l = P.map((p, i) => [x(i), y(p.amount)]), at = (p) => P.findIndex((q) => q.date === p.date), hx = x(at(Y.high));
+    const months = P.map((p, i) => [p.date, i]).filter(([d, i]) => d.slice(8) === '01' && x(i) < W - 12), every = Math.ceil(30 * months.length / (W - L));
+    return chSvg(W, H, chAxis(lo, hi, y, W, 4) + `<path class="ch-zone" d="${chPath(l.concat([[x(n), y(0)], [x(0), y(0)]]))}Z"/><path class="ln" d="${chPath(l)}"/>` + chDot(hx, y(Y.high.amount)) + chDot(x(at(Y.low)), y(Y.low.amount), Y.low.amount < 0 ? 'over' : '') + svgT(Math.min(W - 24, Math.max(L + 24, hx)), y(Y.high.amount) - 10, frNum(Math.round(Y.high.amount)), 'cap', 'middle') + months.map(([d, i], q) => (q % every ? '' : svgT(x(i), H - 6, ML(d.slice(0, 7)).slice(0, 3), 'axis', 'middle'))).join(''), `Balance day by day, from ${eurT(Y.low.amount)} to ${eurT(Y.high.amount)}`);
+  }
+  // the money that is open, as the engine gives it. Wealth is the past, by month; Forecast is the plan, by year: { rows, main, split, flow, key }. A row's dot is its colour in the graph; the key names the other colours
+  function insight(id, d) {
+    if (id === 'wealth') return null; const B = book(), g = ocGrp(id), all = S.accounts.filter((a) => (id[0] === 'a' ? a.id === id.slice(2) : grpOf(a) === g)), as = all.filter((a) => a.type !== 'deposit'), many = d.parts.length > 0; if (!as.length) return null;
+    const IN = 'var(--ch-in)', F = fcRun(), ids = all.map((a) => a.id), rows = [...new Set(as.map(rowOf))], plan = Engine.planOf(S.plan, as.map((a) => a.id)), at = d.at || d.def, months = d.ks.filter((k) => !ocYear(k)), pick = (l) => l.find((x) => x.k === at), split = (l, a, b) => (k) => { const x = l.find((y) => y.k === k); return [[Math.max(0, Math.min(x[a], x.value)), IN], [Math.max(0, x[b]), 'var(--ch-main)']]; };
+    if (ui.view === 'worth') {
+      const Y = B.overTime(ids, months); if (g === 'cur') return { plain: 1, main: dayLine(Y), rows: many ? null : [[`Highest, ${fmtDate(Y.high.date)}`, eur(Y.high.amount)], ['Average', eur(Y.mean)], [`Lowest, ${fmtDate(Y.low.date)}`, eur(Y.low.amount)], ['Days below zero', Y.below]] };
+      const last = F.years[F.years.length - 1], flow = { ms: Y.months, line: plan.month }, key = (l) => l.concat(Y.out <= -0.5 ? [['var(--ch-out)', 'Taken out']] : [], plan.month ? [['var(--ink-2)', `Plan ${eur(plan.month)}`, 'dash']] : []); if (many) return { flow, key: key([[IN, 'Paid in']]) }; const end = [`Plan, ${ML(last.year + '-10', true)}`, eur(ocVal('y' + last.year, id)), '', id];
+      if (g === 'sav') { const x = B.savings(as[0].id, at === D.now.key ? D.today : B.range(at).to); return { flow, key: key([[GRP.find((q) => q[0] === g)[2], 'Balance'], [IN, 'Paid in']]), rows: [...(x.room == null ? [] : [['Room left', eur(x.room)]]), ['Return', pct1(x.rate)], ['Earns a year', eur(x.year)], end] }; }
+      const l = B.invested(ids, months), x = pick(l); return { flow, key: key([]), split: split(l, 'paid', 'gain'), rows: [['Paid in', eur(x.paid), IN], ['Gain', eur(x.gain), 'var(--ch-main)'], ['Return so far', x.rate == null ? '–' : pct1(x.rate)], ['Return planned', pct1(as[0].return || 0)], end] };
+    }
+    if (many) return null; if (g === 'cur') { const l = d.ks.map((k) => { const v = ocVal(k, id); return { k, value: v, ...Engine.keptOf(v, plan.keep) }; }), x = pick(l); return { split: split(l, 'kept', 'extra'), rows: [['Kept on purpose', eur(x.kept), IN], ['Extra', eur(x.extra), 'var(--ch-main)']] }; }
+    const l = B.invested(ids, months).concat(Engine.investedPlan(F.years, rows, B.invested(ids, [F.startKey])[0].gain).map((y) => ({ ...y, k: 'y' + y.year }))), x = pick(l); return { split: split(l, 'paid', 'gain'), rows: [['Paid in', eur(x.paid), IN], ['Gain', eur(x.gain), 'var(--ch-main)'], ['Return planned', pct1(as[0].return || 0)]] };
   }
   function ocCard() {
-    const sel = ocSel(), d = ocData(sel), { closed, one, stock, parts } = d, at = d.at || d.def, id = sel[0], f = ocFmt(id), up = one && ocUp(id), slots = ocSlots(sel), when = !at ? 'monthly average' : at === D.now.key && stock ? 'today' : ocYear(at) ? ocLab(at) + (stock ? '' : ', a month') : ML(at), show = (v) => (v == null || Math.abs(v) < 0.005 ? '–' : f(v)), val = (x) => (at ? ocVal(at, x) : ocMean(x, closed));
-    const head = `<div class="oc-h"><div class="oc-c oc-pop">${up ? `<button type="button" class="oc-up" data-ot="oc-only" data-v="${esc(up)}" aria-label="Back to ${esc(ocName(up))}"><i></i></button>` : ''}${one ? `<button type="button" class="oc-t" data-ot="oc-menu" data-v="set" aria-haspopup="listbox" aria-expanded="${ui.ocMenu === 'set'}"><h2>${esc(ocName(id))}</h2><i></i></button>` : '<h2>Compare</h2>'}${ui.ocMenu ? ocMenu(sel, ui.ocMenu === 'add') : ''}</div><div class="oc-r">${sel.length < OC_MAX ? `<button type="button" class="oc-add oc-pop" data-ot="oc-menu" data-v="add" aria-haspopup="listbox" aria-expanded="${ui.ocMenu === 'add'}">${icon('plus', 'sm')}${one ? 'Compare' : 'Add'}</button>` : '<span></span>'}${otSeg('oc-n', ocN(), [[6, '6M'], [12, '12M'], [0, 'All']])}</div></div>`;
-    const v = val(id), diff = one && at && v != null && closed.length ? v - ocMean(id, closed) : null;
-    const big = one ? `<div class="oc-v"><div class="sb-v stg-v">${v == null ? '–' : f(v)}</div><div class="oc-w">${at ? `<span>${when}</span>${diff ? `<b>${diff > 0 ? '+' : '−'}${f(Math.abs(diff))}</b><span>vs ${stock ? 'today' : 'average'}</span>` : ''}` : `<i></i><span>${when}</span>`}</div></div>` : `<div class="oc-v"><div class="oc-w"><span>${at ? when : 'Monthly average'}</span></div></div>`;
-    const ext = one && !parts.length ? closed.filter((k) => ocVal(k, id) != null) : [], by = (sg) => ext.reduce((m, k) => (sg * (ocVal(k, id) - ocVal(m, id)) > 0 ? k : m), ext[0]);
-    const info = one && sel[0].startsWith('a:') && ui.view === 'worth' ? ocAccount(sel[0].slice(2)) : [];
-    const rows = info.length ? info.map(([l, v]) => `<div class="oc-p"><span>${l}</span><b>${v}</b></div>`) : one && !parts.length ? (ext.length ? [['Highest', by(1)], ['Lowest', by(-1)], ['Latest', ext[ext.length - 1]]] : []).map(([l, k]) => `<button type="button" class="oc-p go${k === at ? ' on' : ''}" data-ot="oc-at" data-v="${k}"><span>${l}</span><em>${ML(k)}</em><b>${show(ocVal(k, id))}</b></button>`) : one ? parts.map((p, j) => { const n = ocPart(at || closed, id, parts, p), t = `<i style="background:${ocPartCol(parts, p)}"></i><span>${esc(ocName(p))}</span>${ui.view === 'worth' && v ? `<em class="pc">${pctS(n / v)}</em>` : ''}<b>${show(n)}</b>`; return p === 'rest' ? `<div class="oc-p">${t}</div>` : `<button type="button" class="oc-p go" data-ot="oc-only" data-v="${esc(p)}">${t}</button>`; }) : sel.map((x) => `<div class="oc-p cmp"><i style="background:${OC_COL[slots[x]]}"></i><span>${esc(ocName(x))}</span><button type="button" class="oc-x" data-ot="oc-pick" data-v="${esc(x)}" aria-label="Remove ${esc(ocName(x))}">${icon('x', 'sm')}</button><b>${show(val(x))}</b></div>`);
-    return `<section class="card oc" id="sec-chart">${head}<div class="oc-g">${big}<div class="oc-ch">${ocChart(sel, d)}</div><div class="oc-l">${rows.join('')}</div></div></section>`;
+    const id = ocId(), d = ocData(id), { closed, stock, parts } = d, at = d.at || d.def, f = ocFmt(id), up = ocUp(id), fc = ui.view === 'forecast', fy = fc && stock, when = !at ? 'monthly average' : at === D.now.key && stock ? 'today' : ocYear(at) ? ocLab(at) + (stock ? '' : ', a month') : ML(at), show = (v) => (v == null || Math.abs(v) < 0.005 ? '–' : f(v));
+    const IN = (stock && insight(id, d)) || {}, P = fy && id === 'wealth' ? book().pace(book().range(d.ks[d.ks.length - 1].slice(1) + '-10').to) : null, dot = (c, k) => `<i class="sw ${k || ''}" style="--c:${c}"></i>`, line = (l, v, mid, pre, ot) => { const t = `${pre || ''}<span>${l}</span>${mid || ''}<b>${v}</b>`; return ot ? `<button type="button" class="oc-p go${ot[1] === at ? ' on' : ''}" data-ot="${ot[0]}" data-v="${esc(ot[1])}">${t}</button>` : `<div class="oc-p">${t}</div>`; };
+    const head = `<div class="oc-h"><div class="oc-c oc-pop">${up ? `<button type="button" class="oc-up" data-ot="oc-only" data-v="${esc(up)}" aria-label="Back to ${esc(ocName(up))}"><i></i></button>` : ''}<button type="button" class="oc-t" data-ot="oc-menu" aria-haspopup="listbox" aria-expanded="${!!ui.ocMenu}"><h2>${esc(ocName(id))}</h2><i></i></button>${ui.ocMenu ? ocMenu(id) : ''}</div><div class="oc-r">${fy ? '' : otSeg('oc-n', ocN(), [[6, '6M'], [12, '12M'], [0, 'All']])}</div></div>`;
+    const v = at ? ocVal(at, id) : ocMean(id, closed), diff = at && v != null && closed.length ? v - ocMean(id, closed) : null, seen = ui.view === 'worth' && id[0] === 'a' && at === D.now.key && book().balance(id.slice(2), D.today).confirmed;
+    const big = `<div class="oc-v"><div class="sb-v stg-v">${v == null ? '–' : f(v)}</div><div class="oc-w">${at ? `<span>${when}${seen ? ` · checked ${fmtDate(seen)}` : ''}</span>${diff ? `<b>${diff > 0 ? '+' : '−'}${f(Math.abs(diff))}</b><span>vs ${stock ? 'today' : 'average'}</span>` : ''}` : `<i></i><span>${when}</span>`}</div></div>`;
+    const ext = parts.length ? [] : closed.filter((k) => ocVal(k, id) != null), by = (sg) => ext.reduce((m, k) => (sg * (ocVal(k, id) - ocVal(m, id)) > 0 ? k : m), ext[0]);
+    const rows = IN.rows ? IN.rows.map(([l, x, c, to]) => line(l, x, '', c ? dot(c) : '', to ? ['oc-plan', to] : null)) : parts.length ? parts.map((p) => { const n = ocPart(at || closed, id, parts, p); return line(esc(ocName(p)), show(n), stock && v ? `<em class="pc num">${pctS(n / v)}</em>` : '', IN.plain ? '' : dot(ocPartCol(parts, p)), p === 'rest' ? null : ['oc-only', p]); })
+      : fy ? d.ks.filter(ocYear).map((k) => line(ocLab(k), show(ocVal(k, id)), '', '', ['oc-at', k])) : ext.length ? [['Highest', by(1)], ['Lowest', by(-1)], ['Latest', ext[ext.length - 1]]].map(([l, k]) => line(l, show(ocVal(k, id)), `<em>${ML(k)}</em>`, '', ['oc-at', k])) : [];
+    if (P) rows.push(line('Your pace, 12 months', f(P.at), '', dot('var(--ink-2)', 'dash')));
+    const key = IN.key && IN.key.length ? chKey(IN.key) : ''; return `<section class="card oc" id="sec-chart">${head}<div class="oc-g">${big}<div class="oc-ch">${IN.main || key + ocChart(id, d, { flow: IN.flow, split: IN.split, key, pace: P })}</div><div class="oc-l">${rows.join('')}</div></div></section>`;
   }
   const otSeg = (a, cur, opts) => `<div class="seg-ctl" role="group">${opts.map(([v, l]) => `<button type="button" class="${String(cur) === String(v) ? 'on' : ''}" data-ot="${a}" data-v="${v}" aria-pressed="${String(cur) === String(v)}">${l}</button>`).join('')}</div>`;
   const NAVL = Object.fromEntries(VIEWS), GICON = { time: 'forecast', forecast: 'flag', update: 'close' };

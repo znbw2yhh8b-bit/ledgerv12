@@ -1,8 +1,8 @@
 'use strict';
   // ---------- Forecast: the result (chart, goals, by year) and the assumptions it reads. Every figure comes from fcRun() ----------
   function goalsCard() {
-    const gs = goalStatus(); if (!gs.length) return '';
-    return '<section class="card"><div class="card-h"><h2>Goals</h2></div><ul class="bars">' + gs.map((g) => barRow({ label: esc(g.name), value: g.now, fmt: (v) => frNum(Math.round(v)), max: g.target, right: '<span class="br-c num">' + frNum(Math.round(g.target)) + '</span>', detail: g.reached ? 'Reached' : g.date ? 'Expected ' + ML(g.date.slice(0, 7), true) : 'Not by ' + yearCode(fcY1() + FC_YEARS - 1, 'F') })).join('') + '</ul></section>';
+    const gs = goalStatus(), pace = (g) => (g.accounts ? null : book().paceTo(g.target)); if (!gs.length) return '';
+    return '<section class="card"><div class="card-h"><h2>Goals</h2></div><ul class="bars">' + gs.map((g) => barRow({ label: esc(g.name), value: g.now, fmt: (v) => frNum(Math.round(v)), max: g.target, right: '<span class="br-c num">' + frNum(Math.round(g.target)) + '</span>', detail: g.reached ? 'Reached' : g.date ? 'Plan ' + ML(g.date.slice(0, 7), true) + (pace(g) ? ' · your pace ' + ML(pace(g).slice(0, 7), true) : '') : 'Not by ' + yearCode(fcY1() + FC_YEARS - 1, 'F') })).join('') + '</ul></section>';
   }
   // real columns first (the last full fiscal year, the last 12 months), then each year of the plan, all in the same shape
   const fcLines = () => S.plan.income.filter((l) => l.on !== false);

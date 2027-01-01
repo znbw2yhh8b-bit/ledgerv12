@@ -10,6 +10,7 @@ const colour = /#[0-9a-fA-F]{3,8}\b(?![\w-])|rgba?\(|hsla?\(/;
 scan('styles.css', colour, 'colour');
 scan('styles.css', /(font-size|border-radius|letter-spacing)\s*:[^;}]*?\b\d*\.?\d+(px|em|rem)/, 'type or radius');
 scan('styles.css', /font-weight\s*:\s*\d/, 'weight');
+scan('styles.css', /(stroke-width|stroke-dasharray|opacity)\s*:\s*(?!0\b|1\b)[\d.]+/, 'chart line or fade');
 fs.readdirSync(__dirname).filter((f) => /^app-.*\.js$|^book\.js$/.test(f)).forEach((f) => scan(f, /(fill|stroke|color|background)\s*[=:]\s*\\?["']?(#[0-9a-fA-F]{3,8}\b|rgba?\()|'#[0-9a-fA-F]{6}'/, 'colour'));
 // every var() used must exist
 const theme = fs.readFileSync(`${__dirname}/theme.css`, 'utf8'), css = fs.readFileSync(`${__dirname}/styles.css`, 'utf8');

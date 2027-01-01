@@ -17,6 +17,7 @@
     'f-clear': (v) => { Object.assign(ui, { src: { src: null }, dir: { dir: null }, cat: { cat: null, bucket: null }, show: { show: '' }, per: { per: '' }, sort: { sort: '' }, amt: { min: '', max: '' }, q: { q: '' } }[v], { cfLimit: 40, ruleOffer: null }); render(); },
     line: (v) => { if (S.entries[v] && !isClosed(C.budgetMonth(S.entries[v].date, S.settings.monthStart))) openEdit(v); else { ui.ln = v; render(); } }, 'ln-close': () => { ui.ln = null; ui.ruleOffer = null; render(); }, 'lf-open': () => { ui.lfOpen = true; render(); }, 'lf-close': () => { ui.lfOpen = false; render(); }, 'lf-set': (v, d) => { ui[d.k] = v; ui.cfLimit = 40; render(); }, 'lf-none': () => { Object.assign(ui, { per: '', cat: null, bucket: null, src: null, dir: null, show: '', min: '', max: '', sort: '', cfLimit: 40 }); render(); },
     'pend-re': (v) => { reopenMonth(v); recheck(); },
+    steer: (v) => { ui.steer = v; render(); },
     oneoff: (v) => { if (S.entries[v]) { const e = S.entries[v]; putEntry({ ...e, oneoff: !e.oneoff }); changed(); } else setLine(v, { oneoff: !(S.corrections[v] || {}).oneoff }); },
     'rule-yes': () => { const o = ui.ruleOffer; ui.ruleOffer = null; S.rules.unshift([o.kw, o.cat, 'Any']); setLine(o.id, { category: null }); toast(`Rule added: “${o.kw}” → ${o.cat}`); }, 'rule-no': () => { ui.ruleOffer = null; render(); },
     // Update
@@ -90,4 +91,4 @@
   document.addEventListener('toggle', (ev) => { const d = ev.target; if (d && d.tagName === 'DETAILS' && d.dataset.k) ui.dOpen[d.dataset.k] = d.open; }, true);
   document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && (ui.sheetOpen || ui.balSheet || ui.mv)) { ui.sheetOpen = false; ui.balSheet = false; ui.mv = null; render(); } });
   window.addEventListener('hashchange', () => { if (intake(location.hash)) { render(); window.scrollTo(0, 0); return; } const r = resolveView(location.hash); if (r) { if (r.view !== ui.fromTo) ui.from = null; if (r.sect) ui.sect = r.sect; ui.view = r.view; try { if (location.hash.slice(1) !== r.view) history.replaceState(null, '', '#' + r.view); } catch (e) { /* keep the old hash */ } render(); if (!r.sect) window.scrollTo({ top: 0, behavior: 'instant' }); } });
-  let rT; window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => { setHdr(); runAfter(); }, 150); });
+  let rT, rW = window.innerWidth; window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => { const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName); if (window.innerWidth !== rW && !typing) { rW = window.innerWidth; render(); } setHdr(); runAfter(); }, 150); });

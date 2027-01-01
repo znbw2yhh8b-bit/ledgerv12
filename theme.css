@@ -1,6 +1,6 @@
 /* Ledger master theme. The ONLY file that may contain raw colours, font sizes, radii, shadows or spacing values.
    styles.css and the page code use the variables below. Check with: node check-theme.js
-   Three layers: 1 palette (raw values) → 2 meaning (what components use) → 3 component sizes.
+   Four layers: 1 palette (raw values) → 2 meaning (what components use) → 3 component sizes → 4 charts.
    To restyle the app, change layer 1 or 2. Dark mode only re-points layer 2. */
 :root {
   color-scheme: light;
@@ -59,6 +59,14 @@
   --rule-total: var(--bw) solid var(--ink-2);
   --rule-grand: 3px double var(--ink-2);
   --hdr: 0px; /* set by the app: height of the pinned header */
+
+  /* ---- 4. charts: read by styles.css and by the one chart kit in app-shell.js ---- */
+  --ch-main: var(--s1); --ch-in: var(--n3); --ch-out: var(--ink-3); --ch-over: var(--amber); --ch-zone: var(--surface-2);
+  --ch-share: 62.5%; --ch-h: 306px; --ch-h-phone: 250px; --ch-h-sub: 84px; --ch-h-half: 172px;
+  --ch-left: 56px; --ch-top: 20px; --ch-foot: 24px; --ch-line-h: 14px; --ch-key: 26px;
+  --ch-bar: 28px; --ch-fill: 0.62; --ch-r: 3px; --ch-gap: 1.5px; --ch-dot: 5px;
+  --ch-rule: 1px; --ch-ln: 2.5px; --ch-dash: 5 4; --ch-dots: 1 6; --ch-soft: 0.55; --ch-off: 0.25;
+  --swatch: 10px; --c: var(--ch-main); /* --c: the colour of one swatch, set by the page */
 
   /* ---- icons drawn by CSS (used as masks, so they take any colour) ---- */
   --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6'/%3E%3C/svg%3E");

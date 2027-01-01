@@ -291,16 +291,28 @@
     // the lowest the current accounts with a bank file get before the next pay: the bills on their day, the budget left day by day, and no transfer. A pay whose day has passed since the last file counts as received
     const lowestCash = memo((k) => {
       const pays = lines.filter((t) => t.cat === 'Salary').map((t) => t.date).sort().slice(-6), S = steering(k), U = usual(k); if (!pays.length || S.budget == null) return null;
-      const payDay = Math.round(C.median(pays.map((d) => +d.slice(8)))), on = (n) => sameDay(`${pays[pays.length - 1].slice(0, 7)}-${String(payDay).padStart(2, '0')}`, n); let n = 1, v = sum(accounts.filter((a) => a.type === 'cash' && a.source === 'file'), (a) => value(a.id, today));
+      const payDay = Math.round(C.median(pays.map((d) => +d.slice(8)))), on = (n) => sameDay(`${pays[pays.length - 1].slice(0, 7)}-${String(payDay).padStart(2, '0')}`, n); const list = accounts.filter((a) => a.type === 'cash' && a.source === 'file').map((a) => ({ id: a.id, amount: value(a.id, today) })); let n = 1, v = sum(list, (x) => x.amount);
       if (on(1) <= today) { if (U) v += U.pay; while (on(n) <= today) n++; }
-      const B = bills(k), end = range(k).to, out = B.items.map((x) => ({ date: x.date > today ? x.date : today, amt: x.amt })).concat({ date: end, amt: B.rest }); let low = { date: today, amount: r2(v) };
-      for (let d = today; d < on(n); d = dayAdd(d, 1)) { if (d > today) v -= d <= end ? S.perDay || 0 : S.budget / S.n; v -= sum(out.filter((x) => x.date === d), (x) => x.amt); if (v < low.amount - CENT) low = { date: d, amount: r2(v) }; } return low;
+      const B = bills(k), end = range(k).to, out = B.items.map((x) => ({ date: x.date > today ? x.date : today, amt: x.amt })).concat({ date: end, amt: B.rest }); let low = { date: today, amount: r2(v) }, below = null, spend = 0; const pay = r2(v - sum(list, (x) => x.amount));
+      for (let d = today; d < on(n); d = dayAdd(d, 1)) { if (d > today) { const x = d <= end ? S.perDay || 0 : S.budget / S.n; v -= x; spend += x; } v -= sum(out.filter((x) => x.date === d), (x) => x.amt); if (v < low.amount - CENT) low = { date: d, amount: r2(v) }; if (!below && v < -CENT) below = d; } return { ...low, accounts: list, pay, bills: B.total, spend: r2(spend), below };
     });
+    // the pace of the last 12 complete months: what net worth gained, whatever moved it, and where it leads on a day
+    const pace = (day) => { const l = complete.slice(-12); if (l.length < 12) return null; const a = month(l[0]).walk.start, from = range(l[11]).to, start = month(l[11]).walk.end, year = r2(start - a); return { from, start, year, at: r2(start + year * days(from, day) / 365.25) }; };
+    // the day net worth reaches an amount at that pace; null when it never does
+    const paceTo = (amount) => { const p = pace(today); return p && p.year > 0 ? dayAdd(p.from, Math.max(0, Math.round((amount - p.start) / p.year * 365.25))) : null; };
+    // some accounts together at the end of some months (today for the open one): what they are worth, what you paid in, the gain. Before an account is known, all of it counts as paid in
+    const invested = (ids, ks) => ks.map((k) => { const end = range(k).to < today ? range(k).to : today, paidOf = (id) => { const p = position(id); return p && end >= p.from ? p.start + moved(id, p.from, end) : value(id, end); }, v = r2(sum(ids, (id) => value(id, end))), paid = r2(sum(ids, paidOf)); return { k, value: v, paid, gain: r2(v - paid), rate: paid > 0.5 ? (v - paid) / paid : null }; });
+    // one savings account on a day: the room left under its limit, and what it earns in a year at its return
+    const savings = (id, day) => { const a = byId.get(id), v = value(id, day), p = position(id), used = a.limitOn === 'deposits' && p ? p.start + p.paid : v; return { room: a.limit ? r2(Math.max(0, a.limit - used)) : null, rate: a.return || 0, year: r2(v * (a.return || 0)) }; };
+    // some accounts together over some months, in euros: each day's balance, and month by month what went in and out, the average and the lowest
+    const overTime = (ids, ks) => { const from = range(ks[0]).from, l = []; for (let d = from; d <= today; d = dayAdd(d, 1)) l.push({ date: d, amount: r2(sum(ids, (id) => value(id, d))) }); const pick = (x, f) => x.reduce((m, y) => (f(y.amount, m.amount) ? y : m), x[0]), low = (x) => pick(x, (a, b) => a < b);
+      const byMonth = ks.map((k) => { const P = ids.flatMap((id) => posts.get(id)).filter((p) => p.month === k), D = l.filter((x) => monthOf(x.date) === k), inn = r2(sum(P.filter((p) => p.eur > 0), (p) => p.eur)), out = r2(sum(P.filter((p) => p.eur < 0), (p) => p.eur)); return { k, in: inn, out, net: r2(inn + out), mean: D.length ? r2(sum(D, (x) => x.amount) / D.length) : 0, low: D.length ? low(D).amount : 0, end: r2(sum(ids, (id) => value(id, range(k).to < today ? range(k).to : today))) }; });
+      return { days: l, months: byMonth, in: r2(sum(byMonth, (m) => m.in)), out: r2(sum(byMonth, (m) => m.out)), mean: r2(sum(l, (x) => x.amount) / l.length), high: pick(l, (a, b) => a > b), low: low(l), below: l.filter((x) => x.amount < -CENT).length }; };
     // what to remember when you close a month
     const freeze = (k) => { const o = {}; const put = (id, c, x) => { const t = here.get(id); if (t) o[id] = { c, a: t.account || t.from || t.to, d: t.date, v: t.amount, ...x }; }; const l = entries.filter((e) => e.month === k && e.part !== 'fee'); const parts = group(l.filter((e) => e.part), (e) => e.id);
       l.forEach((e) => { if (e.part) { if (!(e.id in o)) put(e.id, 'Bonus', { split: parts.get(e.id).map((p) => ({ category: p.category, amount: p.amount })) }); } else { put(e.id, e.swap ? 'Between my accounts' : e.category, {}); if (e.swap) put(e.swap, 'Between my accounts', {}); } }); return o; };
     const owed = loans.map((l) => { const x = entries.filter((e) => e.kind === 'loan' && e.category === l.category && e.date > l.asOf); return { id: l.id, name: l.name, category: l.category, base: l.base, asOf: l.asOf, sent: r2(-sum(x.filter((e) => e.amount < 0), (e) => e.amount)), back: r2(sum(x.filter((e) => e.amount > 0), (e) => e.amount)), owed: r2(l.base - sum(x, (e) => e.amount)) }; });
-    return { today, keys, now, accounts, entries, month, balance, value, netWorth, position, anchors: (id) => anchors.get(id), checks, closing: (k) => Object.fromEntries(accounts.filter((a) => started(a, range(k).to)).map((a) => [a.id, balance(a.id, range(k).to).amount])), posts: (id) => posts.get(id), loans: owed, replaced, notInFile, problems, rate, range, lines, complete, mainTo, first, away, usual, daily, counts, usualCounts, figures, period, free: (k) => free(k).total, budget, steering, regular, bills, lowestCash, freeze };
+    return { today, keys, now, accounts, entries, month, balance, value, netWorth, position, anchors: (id) => anchors.get(id), checks, closing: (k) => Object.fromEntries(accounts.filter((a) => started(a, range(k).to)).map((a) => [a.id, balance(a.id, range(k).to).amount])), posts: (id) => posts.get(id), loans: owed, replaced, notInFile, problems, rate, range, lines, complete, mainTo, first, away, usual, daily, counts, usualCounts, figures, period, free: (k) => free(k).total, budget, steering, regular, bills, lowestCash, pace, paceTo, invested, savings, overTime, freeze };
   }
 
   // ---------- the forecast: one expected path, a year at a time ----------
@@ -341,6 +353,13 @@
     const add = (a, b) => { const o = { ...a }; Object.entries(b || {}).forEach(([k, v]) => { o[k] = (o[k] || 0) + v; }); return o; }; const ln = add(y ? y.lines : {}, p ? incomeLines(p, lines) : {}), total = (y ? y.incomeTotal : 0) + (p ? p.in.total : 0);
     return { lines: ln, in: { pay: ln.pay || 0, bonus: ln.bonus || 0, other: total - (ln.pay || 0) - (ln.bonus || 0), total }, cost: add(y ? { ...y.costs, total: y.costTotal } : {}, p && p.cost), left: (y ? y.left : 0) + (p ? p.left : 0), assets: add(y ? y.into : {}, p && p.assets), lent: p ? p.lent : 0, elsewhere: p ? p.elsewhere : 0 };
   }
-  const Engine = { facts, build, forecast, lineAt, incomeLines, yearOfPlan, GAP };
+  // what the savings order sets for some accounts: a fixed amount a month, and what the current accounts keep
+  const planOf = (plan, ids) => { const on = (plan.order || []).filter((r) => r.on !== false), keep = on.find((r) => r.rule === 'keep'); return { month: sum(on.filter((r) => r.rule === 'fixed' && ids.includes(r.account)), (r) => +r.amount || 0), keep: keep ? Math.max(0, +keep.amount || 0) : 0 }; };
+  // the years of a forecast for some of its rows: the balance, the gain since the start (after the gain already made), and what is paid in
+  const investedPlan = (years, rows, made) => { let g = made || 0; return years.map((y) => { const v = sum(rows, (r) => y.end[r] || 0); g += sum(rows, (r) => y.gain[r] || 0); return { year: y.year, value: v, paid: v - g, gain: g }; }); };
+  // a balance in two: what is kept, and what is above it
+  const keptOf = (v, keep) => ({ kept: Math.max(0, Math.min(v, keep)), extra: Math.max(0, v - keep) });
+
+  const Engine = { facts, build, forecast, lineAt, incomeLines, yearOfPlan, planOf, investedPlan, keptOf, GAP };
   if (typeof module !== 'undefined' && module.exports) module.exports = Engine; else root.Engine = Engine;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -71,9 +71,9 @@
     const o = ocS();
     if (a === 'oc-n') { o.n = +v; render(); return; }
     if (a === 'oc-at') { o.at = o.at === v ? null : v; render(); return; }
-    if (a === 'oc-menu') { ui.ocMenu = ui.ocMenu === v ? null : v; render(); return; }
+    if (a === 'oc-menu') { ui.ocMenu = !ui.ocMenu; render(); return; }
     if (a === 'oc-only') { ocShow(v); render(); return; }
-    if (a === 'oc-pick') { o.sel = o.sel.includes(v) ? (o.sel.length > 1 ? o.sel.filter((x) => x !== v) : o.sel) : o.sel.concat(v); ui.ocMenu = null; render(); return; }
+    if (a === 'oc-plan') { ui.view = 'forecast'; ui.fcTab = 'res'; ocShow(v); render(); window.scrollTo(0, 0); return; } // from an account to its plan
     if (a === 'acc') { if (ui.view !== 'time') { ocShow('a:' + v); ocS().at = null; ui.sect = 'sec-chart'; render(); } return; }
     if (!['tab', 'bk-open'].includes(a)) return;
     if (a === 'tab') ui.fcTab = v; else { const op = otOpen(); op[v] = !op[v]; }

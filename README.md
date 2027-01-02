@@ -92,6 +92,11 @@ The app then saves every change to Supabase and reloads changes from other devic
 
 **Another backend:** write an object with `init`, `get`, `set`, `list` and `remove` in `storage.js`, and pick it in the `Store` line at the bottom. No page needs to change.
 
+## Version 13.3
+- One table for the four sheets of Steering (`popTable`), and one size for the text of every table.
+- Six text sizes (12, 13, 15, 17, 28, 48) and three weights.
+- Widths, heights, icon sizes and the place of words on graphs come from theme.css. `check-theme.js` refuses a typed size, a typed place on a graph and a screen width that theme.css does not list.
+
 ## Version 13.2
 - Steering: the budget comes from the plan in Forecast. Left to spend opens by group, Plan used opens the year against the plan, and This month is a graph from money in to what is saved. The four sheets share one design; Bills to come ends with what is paid and the bills of the month.
 - One usual for amounts, counts and habits. Daily spending says below usual: left is for the budget only.

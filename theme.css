@@ -1,7 +1,8 @@
 /* Ledger master theme. The ONLY file that may contain raw colours, font sizes, radii, shadows or spacing values.
    styles.css and the page code use the variables below. Check with: node check-theme.js
    Four layers: 1 palette (raw values) → 2 meaning (what components use) → 3 component sizes → 4 charts.
-   To restyle the app, change layer 1 or 2. Dark mode only re-points layer 2. */
+   To restyle the app, change layer 1 or 2. Dark mode only re-points layer 2.
+   Screen widths cannot be variables in CSS. The only ones allowed: 560 700 760 900 1023 1079 down, 701 1024 1500 up. */
 :root {
   color-scheme: light;
 
@@ -28,15 +29,14 @@
   /* navigation: the same dark frame in light and dark, so the app keeps one identity */
   --nav-bg: var(--navy-900); --nav-ink: var(--slate-300); --nav-ink-on: var(--white); --nav-hover: var(--navy-800); --nav-on: var(--navy-700); --nav-mark: var(--blue-400); --nav-warn: var(--amber-400); --nav-good: var(--green-400); --nav-bad: var(--red-400);
   /* data: ordered ramps. s = series, t2 = the step between s5 and s2 */
-  --s1: var(--blue-700); --s2: var(--blue-300); --s3: var(--slate-500); --s4: var(--slate-300); --s5: var(--blue-800);
+  --s1: var(--blue-700); --s2: var(--blue-300); --s3: var(--slate-500); --s5: var(--blue-800);
   --t2: var(--blue-500);
-  --grid: var(--slate-200); --axis: var(--slate-300); --chart-cost: var(--slate-400);
-  --n1: var(--slate-500); --n2: var(--slate-400); --n3: var(--slate-300); /* neutral ramp: costs that come and go */
+  --grid: var(--slate-200); --axis: var(--slate-300);   --n1: var(--slate-500); --n2: var(--slate-400); --n3: var(--slate-300); /* neutral ramp: costs that come and go */
 
   /* ---- type ---- */
   --f-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
-  --fs-micro: 11px; --fs-cap: 12px; --fs-1: 13px; --fs-2: 15px; --fs-3: 17px; --fs-4: 22px; --fs-title: 28px; --fs-hero: 36px;
-  --fw-reg: 400; --fw-med: 500; --fw-semi: 600; --fw-bold: 700;
+  --fs-cap: 12px; --fs-1: 13px; --fs-2: 15px; --fs-3: 17px; --fs-title: 28px; --fs-hero: 48px; /* graph words and labels, tables, text, card titles, page titles, the figure of a card */
+  --fw-reg: 400; --fw-med: 500; --fw-semi: 600;
   --lh-tight: 1.15; --lh-body: 1.45;
   --track-tight: -0.02em; --track-label: 0.06em;
 
@@ -54,8 +54,10 @@
   --tap: 44px; --tap-sm: 36px;
   --row-h: 36px;
   --bar-h: 8px;
+  --ic-s: 14px; --ic: 16px; --ic-l: 28px; --hit: 14px; /* hit: how far a small link can be touched around its words */
+  --w-1: 52px; --w-2: 72px; --w-3: 88px; --w-4: 104px; --w-5: 128px; --w-6: 160px; --w-7: 184px; --w-8: 232px; --w-9: 300px; --w-10: 480px; --w-11: 560px; /* columns, fields and sheets */
   --check: 18px;
-  --side-w: 232px; --top-h: 52px; --tabbar-h: 58px; --content-w: 1120px;
+  --side-w: var(--w-8); --top-h: 52px; --tabbar-h: 58px; --content-w: 1120px;
   --rule-total: var(--bw) solid var(--ink-2);
   --rule-grand: 3px double var(--ink-2);
   --hdr: 0px; /* set by the app: height of the pinned header */
@@ -64,7 +66,7 @@
   --ch-main: var(--s1); --ch-in: var(--n3); --ch-out: var(--ink-3); --ch-over: var(--amber); --ch-zone: var(--surface-2);
   --ch-share: 62.5%; --ch-h: 306px; --ch-h-phone: 250px; --ch-h-sub: 84px; --ch-h-half: 172px; --ch-h-day: 200px; --ch-h-tall: 360px; --ch-slot: 66px; --ch-slots: 5; /* slot: a line of the detail on Month, slots: how many it always has room for */ --ch-h-mini: 120px;
   --ch-left: 56px; --ch-top: 20px; --ch-foot: 24px; --ch-line-h: 14px; --ch-key: 26px;
-  --ch-bar: 28px; --ch-fill: 0.62; --ch-r: 3px; --ch-gap: 1.5px; --ch-dot: 5px; --ch-cap: 6px; /* cap: between a graph and its words */
+  --ch-bar: 28px; --ch-fill: 0.62; --ch-r: 3px; --ch-gap: 1.5px; --ch-dot: 5px; --ch-cap: 6px; --ch-pad: 10px; --ch-mid: 4px; --ch-half: 24px; /* cap: between a graph and the words under or over it, pad: beside it, mid: from a line to the foot of its word, half: half a word at the edge */
   --ch-rule: 1px; --ch-ln: 2.5px; --ch-dash: 5 4; --ch-dots: 1 6; --ch-soft: 0.55; --ch-off: 0.25;
   --swatch: 10px; --c: var(--ch-main); /* --c: the colour of one swatch, set by the page */
 
@@ -87,10 +89,9 @@
     --toast-bg: var(--slate-100); --toast-ink: var(--slate-900); --toast-acc: var(--blue-700);
     --scrim: rgba(0, 0, 0, 0.6);
     --nav-bg: var(--navy-900);
-    --s1: var(--blue-400); --s2: var(--blue-700); --s3: var(--slate-400); --s4: var(--navy-700); --s5: var(--blue-300);
+    --s1: var(--blue-400); --s2: var(--blue-700); --s3: var(--slate-400); --s5: var(--blue-300);
     --t2: var(--blue-500);
-    --grid: var(--navy-800); --axis: var(--navy-700); --chart-cost: var(--slate-500);
-    --n1: var(--slate-200); --n2: var(--slate-400); --n3: var(--slate-600);
+    --grid: var(--navy-800); --axis: var(--navy-700);     --n1: var(--slate-200); --n2: var(--slate-400); --n3: var(--slate-600);
     --sh-card: none; --sh-pop: 0 12px 32px rgba(0, 0, 0, 0.6);
   }
 }

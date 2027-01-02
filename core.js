@@ -53,9 +53,11 @@
     'Income tax': 'tax',
   };
   // your own categories and your loans join the built-in list; your choice of group wins over the table above
-  const BASE = CATS.slice(); let CUSTOM = {}, CHOICE = {};
+  const BASE = CATS.slice(); let CUSTOM = {}, CHOICE = {}, ABROAD = [];
+  // spending abroad: the Trips group, and a category of yours that takes a foreign currency (Settings), whatever group it counts in
+  const isAbroad = (c) => bucket6Of(c) === 'trips' || (!!CUSTOM[c] && ABROAD.includes(c));
   function setCats(settings, loans) {
-    CATS.length = 0; CATS.push(...BASE); CUSTOM = {}; CHOICE = (settings || {}).buckets || {}; const add = (name, group) => { if (name && !CATS.some((c) => c[0] === name)) CATS.push([name, group]); };
+    CATS.length = 0; CATS.push(...BASE); CUSTOM = {}; CHOICE = (settings || {}).buckets || {}; ABROAD = Object.values((settings || {}).currencyCategory || {}); const add = (name, group) => { if (name && !CATS.some((c) => c[0] === name)) CATS.push([name, group]); };
     ((settings || {}).categories || []).forEach((x) => { add(x.name, x.group === 'in' ? 'in' : 'everyday'); CUSTOM[x.name] = x; }); (loans || []).forEach((l) => add(l.category, 'loan'));
   }
   const catGroup = (c) => (CATS.find((x) => x[0] === c) || [0, 'todo'])[1];
@@ -156,11 +158,11 @@
 
   // ---------- days away and day by day ----------
   const BOOKING = /AIR FRANCE|TRANSAVIA|\bMEA\b|MIDDLE EAST|PEGASUS|TURKISH|RYANAIR|EASYJET|\bKLM\b|LUFTHANSA|VUELING|AJET|ROYAL JORDANIAN|AEGEAN|SKYSCANNER|KAYAK|OPODO|EDREAMS/i;
-  // a day is away when a purchase that day is in the Trips group (bookings aside) or in a foreign currency; gaps of up to two days inside a stay are filled
+  // a day is away when a purchase that day is spending abroad (bookings aside) or in a foreign currency; gaps of up to two days inside a stay are filled
   // manual = { away: [[from, to]], home: [[from, to]] } corrects a stay by hand
   function daysAway(txs, from, to, manual) {
     const hit = new Set(); const foreign = (t) => /\b(USD|LBP)\b\s?[\d.,]+/.test(t.desc || '');
-    for (const t of txs) { if (t.amt >= 0 || t.date < from || t.date > to) continue; if (bucket6Of(t.cat) === 'trips' ? !BOOKING.test(`${t.desc} ${(t.det || []).join(' ')}`) : foreign(t)) hit.add(t.date); }
+    for (const t of txs) { if (t.amt >= 0 || t.date < from || t.date > to) continue; if (isAbroad(t.cat) ? !BOOKING.test(`${t.desc} ${(t.det || []).join(' ')}`) : foreign(t)) hit.add(t.date); }
     const days = []; for (let d = from; d <= to; d = dayAdd(d, 1)) days.push(d);
     const away = new Set(hit); const idx = days.map((d) => hit.has(d));
     for (let i = 0; i < days.length; i++) { if (idx[i]) continue; let j = i; while (j < days.length && !idx[j]) j++; const gap = j - i; if (i > 0 && j < days.length && gap <= 2) for (let k = i; k < j; k++) away.add(days[k]); i = j; }

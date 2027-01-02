@@ -92,6 +92,12 @@ The app then saves every change to Supabase and reloads changes from other devic
 
 **Another backend:** write an object with `init`, `get`, `set`, `list` and `remove` in `storage.js`, and pick it in the `Store` line at the bottom. No page needs to change.
 
+## Version 13.7
+- The list of days away in Settings comes from the engine (`stays`). Neutral names in the examples and the tests.
+
+## Version 13.6
+- A day is away for spending abroad: the Trips group, or a category of yours that takes a foreign currency in Settings, whatever group it counts in (`isAbroad` in core.js). Moving such a category to another group no longer turns the days away into days at home.
+
 ## Version 13.5
 - Top card of Over time, Wealth and Forecast: the graph ends where the list ends (`chBeside`), its tallest bar starts level with the figure, and on Forecast, which has no period buttons, it starts beside the title.
 - The list of that card and of Steering is one grid: dots, names, shares, amounts and arrows each keep their column.
@@ -126,7 +132,7 @@ The app then saves every change to Supabase and reloads changes from other devic
 ## Version 13.0
 - Month: Daily spending, each category of Everyday and Lifestyle against its usual, with what moved it: how many times, or how much each time. During the month it shows what is left before the usual.
 - Over time: Monthly habits, the last 3 months at home against the usual month before; tap one for its lines. Contracts replaces Subscriptions: the price now, the price before, one-offs, new and ended ones.
-- A month spent more than half away is left out of the usual, unless fewer than 3 months would remain. The budget is not concerned: it covers all free spending, trips included.
+- A month spent more than half away is left out of the usual, unless fewer than 3 months would remain. The budget is not concerned: it covers daily life, at home or away.
 - One finder, `contracts`, serves Contracts, the bills to come and the lowest cash. It replaces `regular`. A mandate number names a contract; without one, the name and the price do. A price counts once two bills in a row agree.
 - Every limit of these cards is in `RULE`, at the top of `engine.js`. The small purchase limit (8 €) is also in Settings.
 - Import: a direct debit already here without its mandate number takes the full text of the file. Its amount, date and category stay.

@@ -14,7 +14,7 @@
         <button type="button" class="btn-x ${armed ? 'armed' : ''}" data-act="acc-del" data-v="${a.id}" aria-label="Delete ${esc(a.name)}">${armed ? 'Delete?' : icon('x')}</button></li>`; }).join('');
     const f = (label, inner, id) => `<label class="ctl"${id ? ` id="${id}" hidden` : ''}><span class="ctl-l">${label}</span>${inner}</label>`;
     return setCard('accounts', 'Accounts', `${list ? `<ul class="acc-l">${list}</ul>` : ''}<form id="acc-form" class="acc-new mt"><h3>New account</h3><div class="ctls">
-        ${f('Name', '<input id="a-name" class="inp" placeholder="e.g. Lebanon cash" required>')}${f('Type', `<select id="a-type" class="sel">${TYPES.map(([t, l]) => `<option value="${t}">${l}</option>`).join('')}</select>`)}${f('Currency', '<select id="a-cur" class="sel"><option value="EUR">€</option><option value="USD">$</option></select>')}
+        ${f('Name', '<input id="a-name" class="inp" placeholder="e.g. Cash in dollars" required>')}${f('Type', `<select id="a-type" class="sel">${TYPES.map(([t, l]) => `<option value="${t}">${l}</option>`).join('')}</select>`)}${f('Currency', '<select id="a-cur" class="sel"><option value="EUR">€</option><option value="USD">$</option></select>')}
         ${f('Start date', `<input id="a-since" class="inp" type="date" value="${D.today}" max="${D.today}">`)}${f('Balance on that day', '<input id="a-bal" class="inp num w8" inputmode="decimal" placeholder="0">')}${f('Dollars for 1 €', `<input id="a-rate" class="inp num w7" inputmode="decimal" placeholder="${rateOn() ? rateOn().toFixed(4) : 'e.g. 1.10'}">`, 'a-rate-l')}
         </div><button class="btn-sm" type="submit">${icon('plus', 'sm')} Add account</button></form>`);
   }
@@ -50,11 +50,9 @@
   }
 
   // ---- days away: found from spending, corrected here; every figure follows ----
-  const awRanges = (set) => { const ds = [...set].sort(); const out = []; ds.forEach((d) => { const l = out[out.length - 1]; if (l && C.dayAdd(l[1], 1) === d) l[1] = d; else out.push([d, d]); }); return out; };
   const awDays = (a, b) => daysBetween(a, b) + 1;
   function awayCard() {
-    const away = S.settings.away || { away: [], home: [] }; const ks = D.keys.filter((k) => k >= book().first).slice(-7); const auto = [];
-    ks.forEach((k) => { const r = book().range(k); awRanges(C.daysAway(book().lines, r.from, r.to)).forEach((x) => auto.push(x)); });
+    const away = S.settings.away || { away: [], home: [] }; const auto = D.keys.filter((k) => k >= book().first).slice(-7).flatMap(book().stays);
     const span = (a, b) => `${esc(fmtDate(a))}${a === b ? '' : ' to ' + esc(fmtDate(b))}`; const dd = (a, b) => `${awDays(a, b)} day${awDays(a, b) > 1 ? 's' : ''}`;
     const manual = (arr, kind) => (arr || []).map(([a, b], i) => `<li><span class="grow">${span(a, b)} <span class="muted sm">${dd(a, b)}</span></span><button type="button" class="btn-x" data-act="away-del" data-kind="${kind}" data-i="${i}" aria-label="Remove">${icon('x', 'sm')}</button></li>`).join('');
     const days = Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join(''); const mons = Array.from({ length: 12 }, (_, i) => C.addMonths(D.today.slice(0, 7), -i)).map((m) => `<option value="${m}">${esc(ML(m, true))}</option>`).join('');

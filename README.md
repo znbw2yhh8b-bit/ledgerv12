@@ -25,7 +25,6 @@ Only `engine.js` calculates money. It takes the saved data, returns results, and
 | `app-files.js` | Bank file readers |
 | `app-data.js` | Export, import, start |
 | `app-events.js` | Clicks and forms |
-| `convert.js` | Reads data from before version 12. Loaded only when it meets some. It holds the rules that used to be built in for you; once your data is updated and you no longer need old backups, you can delete it |
 | `theme.css`, `styles.css` | `theme.css` holds every colour, size and space; `styles.css` uses them |
 | `test-engine.js`, `check-theme.js` | `node test-engine.js` (one test a rule, made-up data), `node check-theme.js` |
 
@@ -87,6 +86,14 @@ create policy "own rows" on public.ledger_kv
 The app then saves every change to Supabase and reloads changes from other devices each time you come back to it. If two devices edit the same thing at once, the last save wins.
 
 **Another backend:** write an object with `init`, `get`, `set`, `list` and `remove` in `storage.js`, and pick it in the `Store` line at the bottom. No page needs to change.
+
+## Version 13.1
+- Month, iPad held sideways: two columns. Day to day sits under the statement, Daily spending under the metrics.
+- In the statement, the arrow opens a group in the table; its name shows it in the card on the right, and its days in the chart. Tap a category there for its days only. The choice stays when you change month.
+- One figure for both: `spending(key)` gives the daily categories, `spending(key, group)` those of a group, used by the table and by the card. `daysOf` gives the days of a category or a group. The table no longer works anything out itself.
+- The card always has room for 5 lines (`--ch-slots`, `--ch-slot` in theme.css); more are set tighter, so its height never changes.
+- `convert.js` is gone: a backup from before version 12 can no longer be opened.
+- Unused styles, sizes and code deleted.
 
 ## Version 13.0
 - Month: Daily spending, each category of Everyday and Lifestyle against its usual, with what moved it: how many times, or how much each time. During the month it shows what is left before the usual.

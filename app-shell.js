@@ -58,7 +58,7 @@
 
   // ---------- saving: every read and write goes through Store (storage.js) ----------
   // keys: ledger (everything but the two below), file/<id> (one bank file with its lines), entry/<id> (one typed entry), safety/* (copies taken before an import or an update)
-  const APP_VERSION = '13.0', SCHEMA = 2, SAFE = 'safety/', BEFORE_IMPORT = SAFE + 'before-import', BEFORE_12 = SAFE + 'before-12';
+  const APP_VERSION = '13.1', SCHEMA = 2, SAFE = 'safety/', BEFORE_IMPORT = SAFE + 'before-import', BEFORE_12 = SAFE + 'before-12';
   let sync = 'starting', loaded = false, timer = 0, writing = false, dirty = false; // nothing is written before the saved data has loaded
   const ONLINE = () => Store.backend !== 'local';
   function setSync(x) { const prev = sync; sync = x; ['sync', 'sync-side'].forEach((id) => { const el = document.getElementById(id); if (el) el.outerHTML = syncPill(id === 'sync-side'); }); if (x !== prev && x === 'error') toast('Last save failed'); }
@@ -82,16 +82,12 @@
   const dropEntry = (id) => { delete S.entries[id]; return storeDo(() => Store.remove('entry/' + id)); };
   // a change with its undo: the saved data as it was, bank files and typed entries aside
   function snap() { const copy = JSON.stringify(mainDoc(S)); return () => { S = { ...JSON.parse(copy), files: S.files, entries: S.entries }; save(); changed(); toast('Restored'); }; }
-  // data saved by an earlier version is read once by convert.js, which nothing else needs
-  let convertJs = null; const oldFormat = (v) => (convertJs = convertJs || new Promise((ok, no) => { const el = document.createElement('script'); el.src = 'convert.js?v=' + APP_VERSION; el.onload = ok; el.onerror = () => { convertJs = null; no(new Error('convert.js did not load')); }; document.head.appendChild(el); })).then(() => window.Convert.fromOld(v));
   async function loadAll() {
     const rows = await Store.list(''), kv = Object.fromEntries(rows.map((r) => [r.key, r.value])); ui.undo = (kv[BEFORE_IMPORT] || {}).at || null; ui.before12 = !!kv[BEFORE_12];
     const under = (p) => Object.fromEntries(rows.filter((r) => r.key.startsWith(p) && r.value).map((r) => [r.key.slice(p.length), r.value]));
     if (kv.ledger) S = { ...emptyData(), ...kv.ledger, files: under('file/'), entries: under('entry/') };
-    else if (kv.model) {
-      const old = { app: 'ledger', schemaVersion: 1, exportedAt: new Date().toISOString(), model: kv.model, rules: kv.rules, overrides: kv.overrides, snapshots: kv.snapshots, tax: kv.tax, stmts: under('stmts/'), live: under('live/') };
-      const { data } = await oldFormat(old); await Store.set(BEFORE_12, old); await Store.replaceAll(dataRows(data), SAFE); S = data; ui.before12 = true;
-    } else S = emptyData();
+    else if (kv.model) throw new Error('This data is from before version 12'); // never replaced by an empty app
+    else S = emptyData();
     loaded = true;
   }
   async function connect() {
@@ -128,7 +124,7 @@
   const chSizes = {}, ch = (n) => (n in chSizes ? chSizes[n] : (chSizes[n] = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ch-' + n)) || 0));
   const px = (el, k) => parseFloat(getComputedStyle(el)[k]) || 0;
   // the width a graph gets: a card, the graph side of a card, or half a card
-  function chW(part) { const t = (n) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(n)) || 0, m = document.querySelector('.main'), w = Math.min(m && m.clientWidth ? m.clientWidth - px(m, 'paddingLeft') - px(m, 'paddingRight') : t('--content-w'), t('--content-w')) - 2 * t('--sp-4') - 2 * t('--bw'); return Math.round((window.innerWidth <= 700 && part !== 'quarter') || part === 'card' ? w : part === 'side' ? (window.matchMedia('(max-width: 1023px)').matches ? w : (w + 2 * t('--sp-4') + 2 * t('--bw') - t('--sp-4')) / 3 - 2 * t('--sp-4') - 2 * t('--bw')) : part === 'quarter' ? (window.innerWidth <= 700 ? (w - t('--sp-5')) / 2 : (w - 3 * t('--sp-6')) / 4) : part === 'half' ? (w - t('--sp-5')) / 2 : w * ch('share') / 100); }
+  function chW(part) { const t = (n) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(n)) || 0, m = document.querySelector('.main'), w = Math.min(m && m.clientWidth ? m.clientWidth - px(m, 'paddingLeft') - px(m, 'paddingRight') : t('--content-w'), t('--content-w')) - 2 * t('--sp-4') - 2 * t('--bw'); return Math.round((window.innerWidth <= 700 && part !== 'quarter') || part === 'card' ? w : part === 'side' ? (window.matchMedia('(max-width: 1023px)').matches ? w : (w + 2 * t('--sp-4') + 2 * t('--bw') - t('--sp-4')) / 3 - 2 * t('--sp-4') - 2 * t('--bw')) : part === 'quarter' ? (window.innerWidth <= 700 ? (w - t('--sp-5')) / 2 : (w - 3 * t('--sp-6')) / 4) : part === 'main' ? (w + t('--sp-4') + 2 * t('--bw')) * 2 / 3 - t('--sp-4') * 4 / 3 - 2 * t('--bw') : part === 'half' ? (w - t('--sp-5')) / 2 : w * ch('share') / 100); }
   const chH = (levels) => (window.innerWidth > 700 ? ch('h') : ch('h-phone') + (levels ? ch('h-sub') : 0)); // on a phone a second level adds its height
   const chSvg = (W, H, g, label) => `<svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(label)}">${g}</svg>`;
   const chRule = (x1, x2, y1, y2, cls) => `<line class="${cls}" x1="${x1.toFixed(1)}" x2="${x2.toFixed(1)}" y1="${y1.toFixed(1)}" y2="${y2.toFixed(1)}"/>`;
@@ -162,10 +158,10 @@
   }
   // the days of a month: one bar per day
   function dayChart(o) {
-    const W = chW('card'), L = ch('left'), n = o.vals.length, slot = (W - L) / n, bw = chBarW(slot), cx = (i) => L + slot * (i + 0.5), T = ch('top'), days = (y) => [0, 7, 14, 21, n - 1].map((i) => svgT(cx(i), y, String(+C.dayAdd(o.start, i).slice(8)), 'axis', 'middle')).join('');
-    const H = 148, z = H - ch('foot'), mx = Math.max(1, ...o.vals), y = (v) => z - (z - T) * v / mx, max = (i) => o.vals[i] >= Math.max(o.vals[i - 1] || 0, o.vals[i + 1] || 0);
+    const W = chW(o.part || 'card'), L = ch('left'), n = o.vals.length, slot = (W - L) / n, bw = chBarW(slot), cx = (i) => L + slot * (i + 0.5), T = ch('top'), days = (y) => [0, 7, 14, 21, n - 1].map((i) => svgT(cx(i), y, String(+C.dayAdd(o.start, i).slice(8)), 'axis', 'middle')).join('');
+    const H = ch(o.part === 'half' ? 'h-tall' : 'h-day'), z = H - ch('foot'), mx = Math.max(1, ...o.vals), y = (v) => z - (z - T) * v / mx, max = (i) => o.vals[i] >= Math.max(o.vals[i - 1] || 0, o.vals[i + 1] || 0);
     const top3 = o.vals.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).filter(([v, i]) => v > 0 && max(i)).map((p) => p[1]).reduce((l, i) => (l.length < 3 && l.every((q) => Math.abs(q - i) * slot >= 44) ? l.concat(i) : l), []);
-    const both = o.vals.some((v, i) => v > 0 && !o.away.has(i)) && o.vals.some((v, i) => v > 0 && o.away.has(i)); return (both ? chKey([['var(--ch-main)', 'At home'], ['var(--ch-in)', 'Away']]) : '') + chSvg(W, H, chAxis(0, mx, y, W, 2) + o.vals.map((v, i) => (v > 0 ? chBar(cx(i), bw, z, Math.min(y(v), z - 1.5), o.away.has(i) ? 'var(--ch-in)' : 'var(--ch-main)') : '') + (top3.includes(i) ? svgT(cx(i), y(v) - 6, frNum(Math.round(v)), 'cap', 'middle') : '')).join('') + days(H - 6), o.aria);
+    return chSvg(W, H, chAxis(0, mx, y, W, 2) + o.vals.map((v, i) => (v > 0 ? chBar(cx(i), bw, z, Math.min(y(v), z - 1.5), o.away.has(i) ? 'var(--ch-in)' : 'var(--ch-main)') : '') + (top3.includes(i) ? svgT(cx(i), y(v) - 6, frNum(Math.round(v)), 'cap', 'middle') : '')).join('') + days(H - 6), o.aria);
   }
   // a card of second rank: folded, with its figure in sight
   const foldCard = (k, title, figure, note, body) => `<section class="card"><details data-k="${k}"${ui.dOpen[k] ? ' open' : ''}><summary><h2 class="inl">${title}</h2><span class="muted sm"><b class="ink">${figure}</b> ${note}</span></summary>${body}</details></section>`;

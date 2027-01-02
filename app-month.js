@@ -39,15 +39,27 @@
     const body = cash ? `<table class="tm-t ot-t w-kv"><tbody>${c.accounts.map((a) => tr(esc(accName(a.id)), a.amount)).join('')}${c.pay ? tr('Pay', c.pay) : ''}${tr('Bills to come', -c.bills)}${tr('Budget until then', -c.spend)}${tr(fmtDate(c.date), c.amount, true)}${c.below ? tr('Below zero from', fmtDate(c.below)) : ''}</tbody></table>` : `<ul class="tx due">${B.items.map(dueRow).join('')}${B.rest >= 1 ? `<li class="txr"><div class="tx-d"></div><div class="tx-m"><div class="tx-n">Other bills</div></div><div class="tx-a num">${eurL(-B.rest, 2)}</div></li>` : ''}</ul>`;
     return `<div class="sheet-bg" data-act="steer" data-v=""></div><section class="sheet" role="dialog" aria-modal="true" aria-label="${name}"><div class="card-h"><h2>${name}</h2><button type="button" class="btn-ghost" data-act="steer" data-v="">Close</button></div><div class="oc-v"><div class="sb-v stg-v">${cash ? (c.amount < 0 ? `<span class="neg">${eur(c.amount)}</span>` : eur(c.amount)) : eur(B.total)}</div><div class="oc-w"><span>${cash ? `on ${fmtDate(c.date)}, before the next pay` : `to ${fmtDate(C.dayAdd(S0.from, S0.n - 1))}`}</span></div></div><div class="mt">${body}</div></section>`;
   }
-  // daily spending by category: the bar is what you spent, the tick your usual month; then what moved it most
-  function spendingCard(key) {
-    const X = book().spending(key), rows = X.rows.slice(0, 6), mx = Math.max(1, ...rows.map((r) => Math.max(r.amount, r.usual || 0))); if (!rows.length) return '';
-    return `<section class="card" id="spending"><div class="card-h"><h2>Daily spending</h2>${chKey([['var(--s2)', 'Spent'], ['var(--ink-2)', 'Usual', 'mark']])}${X.awayDays ? `<p class="muted sm">${X.awayDays} day${X.awayDays > 1 ? 's' : ''} away</p>` : ''}</div><ul class="bars sp">${rows.map((r) => barRow({ label: `${esc(r.cat)}${X.open || X.away || !r.why ? '' : `<small>${whyTxt(r.why, 'usual')}</small>`}`, value: r.amount, fmt: (v) => frNum(Math.round(v)), max: mx, usual: r.usual, ulabel: '', cost: true, right: X.away ? '<span class="br-c"></span>' : X.open && r.usual != null && r.amount < r.usual ? `<span class="br-c muted num">${eur(r.usual - r.amount)} left</span>` : null, attrs: `data-act="cf-cell" data-m="${key}" data-c="${esc(r.cat)}"` })).join('')}</ul></section>`;
+  // the iPad held sideways: two columns. The statement and the days on the left, the metrics and the detail on the right
+  const mWide = () => window.matchMedia('(min-width: 1080px) and (orientation: landscape)').matches;
+  // where the left over went, in the table and in the card
+  const wentRows = (A) => otWent().map(([n, get]) => ({ name: n, amount: get(A) })).filter((r) => Math.abs(r.amount) >= 0.5);
+  // what the card shows: daily spending, or the name tapped in the statement. pick = the category tapped, its days are in the chart
+  function detailOf(key) {
+    const B = book(), group = mWide() ? ui.mGrp : '', daily = { title: 'Daily spending', ...B.spending(key) };
+    const X = group === 'left' ? { group, title: 'Left over', rows: wentRows(pl(key)) } : group ? { group, title: C.BUCKET6.find(([b]) => b === group)[1], ...B.spending(key, group) } : daily, M = X.rows.length ? X : daily;
+    return { ...M, pick: (M.rows.find((r) => r.cat && r.cat === ui.mCat) || {}).cat };
+  }
+  // the bar is what you spent, the tick your usual month. In the month in progress, what is left of the usual; away most of the month, no comparison
+  function detailCard(key, M) {
+    const rows = M.group ? M.rows : M.rows.slice(0, 6), mx = Math.max(1, ...rows.map((r) => Math.max(r.amount, r.usual || 0))), tight = rows.length > ch('slots'), bare = tight || M.away || !rows.some((r) => r.usual);
+    const note = (r) => (bare ? '' : `<small>${!M.open && !M.away && r.why ? whyTxt(r.why, 'usual') : M.group && r.usual ? 'Usual ' + eur(r.usual) : '&nbsp;'}</small>`);
+    const right = (r) => (!r.usual || M.away ? '<span class="br-c"></span>' : M.open && r.amount < r.usual ? `<span class="br-c muted num">${eur(r.usual - r.amount)} left</span>` : null);
+    return !rows.length ? '' : `<section class="card" id="spending"><div class="card-h"><h2>${esc(M.title)}</h2>${M.group ? `<button type="button" class="btn-icon" data-act="m-grp" data-v="" aria-label="Back to Daily spending">${icon('x')}</button>` : chKey([['var(--s2)', 'Spent'], ['var(--ink-2)', 'Usual', 'mark']])}</div><ul class="bars sp${bare ? ' sp-1' : ''}${tight ? ' tight' : ''}">${rows.map((r) => barRow({ label: esc(r.cat || r.name) + note(r), value: r.amount, fmt: (v) => frNum(Math.round(v)), max: mx, usual: r.usual || null, ulabel: '', cost: true, right: right(r), attrs: r.cat && `data-act="m-cat" data-v="${esc(r.cat)}" aria-pressed="${r.cat === M.pick}"` })).join('')}</ul></section>`;
   }
   function vReport() {
     if (!D.keys.length) return emptyState() + sheetHtml();
     const key = sharedMonth(); const closed = D.complete.includes(key), isNow = key === D.now.key; const A = pl(key), U = usualOf(key), codeA = cycleCode(key);
-    const uB = (id) => (U ? (U.buckets.find((b) => b.id === id) || {}).amt : null); const uC = (c) => (U ? (U.cats.find((x) => x.cat === c) || {}).amt : null);
+    const uB = (id) => (U ? (U.buckets.find((b) => b.id === id) || {}).amt : null);
     const uMoney = U ? U.spendable : null, uCosts = U ? U.costs : null, uLeft = U ? U.spendable - U.costs : null;
     // one-off income (a gift, a sale) is in Money in but not in the saving rate
     const wf = A.oneoff;
@@ -55,32 +67,29 @@
     const steer = isNow ? steerCard(key, A, U) : '';
     // 4. the statement: Actual | Usual
     const open = ui.bkOpen || (ui.bkOpen = {});
-    const row = (cls, label, a, u) => `<tr class="${cls}"><th scope="row" class="tm-l">${label}</th><td class="num">${tmNum(a, cls === 'tot')}</td><td class="num tm-u">${tmNum(u, cls === 'tot')}</td></tr>`;
+    const row = (cls, label, a, u) => `<tr class="${cls}"><th scope="row" class="tm-l">${label}</th><td class="num">${tmNum(a, cls.startsWith('tot'))}</td><td class="num tm-u">${tmNum(u, cls.startsWith('tot'))}</td></tr>`;
     const some = (cls, label, a, u) => (Math.abs(a || 0) >= 0.5 || Math.abs(u || 0) >= 0.5 ? row(cls, label, a, u) : '');
     const grp = (l) => `<tr class="tm-g"><th scope="rowgroup" class="tm-l">${l}</th><td colspan="2"></td></tr>`;
-    const catRows = (b) => {
-      const names = new Set(); Object.keys(A.cats).concat(U ? U.cats.map((c) => c.cat) : []).forEach((c) => { if ((C.bucket6Of(c) || 'lifestyle') === b) names.add(c); });
-      const rows = [...names].map((c) => ({ c, a: A.cats[c] || 0, u: uC(c) })).filter((x) => Math.abs(x.a) >= 0.5 || Math.abs(x.u || 0) >= 0.5).sort((x, y) => Math.max(y.a, y.u || 0) - Math.max(x.a, x.u || 0));
-      const out = rows.map((x) => tmPnlSubRow(x.c, [{ value: x.a }, { value: x.u, cls: 'tm-u' }], key));
-      const rest = (tot, get) => (tot == null ? null : tot - C.sum(rows, get)); const oa = rest(A.cost[b], (x) => x.a), ou = U ? rest(uB(b), (x) => x.u || 0) : null;
-      if (Math.abs(oa || 0) >= 0.5 || Math.abs(ou || 0) >= 0.5) out.push(row('ot-sub', 'Other', oa, ou));
-      return out.join('');
-    };
-    const toggle = (b, n) => `<button type="button" class="bk-t" data-act="bk-open" data-v="${b}" aria-expanded="${!!open[b]}">${icon(open[b] ? 'chevD' : 'chevR', 'sm')}${esc(n)}</button>`;
-    const bucketRows = C.BUCKET6.map(([b, n]) => { const o = !!open[b]; return some('ot-bk', toggle(b, n), A.cost[b], uB(b)) + (o ? catRows(b) : ''); }).join('');
+    const catRows = (b) => { const X = book().spending(key, b), o = X.other; return X.rows.map((x) => tmPnlSubRow(x.cat, [{ value: x.amount }, { value: x.usual, cls: 'tm-u' }], key)).join('') + (Math.abs(o.amount) >= 0.5 || Math.abs(o.usual || 0) >= 0.5 ? row('ot-sub', 'Other', o.amount, o.usual) : ''); };
+    // the arrow opens the group here. In two columns the name shows it in the card beside instead
+    const wide = mWide(), M = detailOf(key), on = (b) => (wide && M.group === b ? ' m-on' : ''), arrow = (b) => icon(open[b] ? 'chevD' : 'chevR', 'sm');
+    const toggle = (b, n) => (wide ? `<span class="bk-2"><button type="button" class="bk-a" data-act="bk-open" data-v="${b}" aria-expanded="${!!open[b]}" aria-label="Open ${esc(n)} in the table">${arrow(b)}</button><button type="button" class="bk-t" data-act="m-grp" data-v="${b}" aria-pressed="${M.group === b}">${esc(n)}</button></span>` : `<button type="button" class="bk-t" data-act="bk-open" data-v="${b}" aria-expanded="${!!open[b]}">${arrow(b)}${esc(n)}</button>`);
+    const bucketRows = C.BUCKET6.map(([b, n]) => { const o = !!open[b]; return some('ot-bk' + on(b), toggle(b, n), A.cost[b], uB(b)) + (o ? catRows(b) : ''); }).join('');
     // left over opens to where it went, as on Over time
-    const wentRows = open.left ? otWent().filter(([, get]) => Math.abs(get(A)) >= 0.5).map(([n, get]) => row('ot-sub', esc(n), get(A), null)).join('') : '';
+    const leftRows = open.left ? wentRows(A).map((r) => row('ot-sub', esc(r.name), r.amount, null)).join('') : '';
     const stmt = `<div class="tm-w ot-w m-w"><table class="tm-t ot-t m-t"><thead><tr><th scope="col" class="tm-l">EUR</th><th class="num${closed ? '' : ' tm-now'}" scope="col">${esc(codeA)}</th><th class="num tm-u" scope="col">Usual</th></tr></thead><tbody>`
       + grp('Money in') + row('', 'Net pay', A.in.pay, U ? U.pay : null) + some('', 'Bonus', A.in.bonus, U ? 0 : null) + some('', C.otherIncomeCats().length > 1 ? 'Other income' : 'Other', A.in.other - A.in.direct, U ? U.other : null) + (C.otherIncomeCats().length > 1 ? C.otherIncomeCats().filter((c) => Math.abs(A.inCats[c]) >= 0.5).map((c) => row('sub', `<span class="muted">&nbsp;&nbsp;${esc(c)}</span>`, A.inCats[c], null)).join('') : '') + (A.in.direct ? row('', 'Straight to savings', A.in.direct, U ? 0 : null) : '') + (wf ? row('sub', '<span class="muted">&nbsp;&nbsp;of which one-off</span>', wf, null) : '') + row('tot', 'Money in', A.in.total, uMoney)
       + grp('Costs') + bucketRows + row('tot', 'Costs', A.cost.total, uCosts)
-      + row('tot', toggle('left', 'Left over'), A.left, uLeft) + wentRows + '</tbody></table></div>';
+      + row('tot' + on('left'), toggle('left', 'Left over'), A.left, uLeft) + leftRows + '</tbody></table></div>';
     const statement = `<section class="card" id="statement"><div class="card-h"><h2>Statement</h2><button type="button" class="info" data-act="info" data-v="stmt" aria-label="How this is worked out" aria-expanded="${!!ui.info}">${icon('info', 'sm')}</button></div>${ui.info === 'stmt' ? `<p class="sm muted">Usual month: median of the last ${U ? U.n : 0} closed months, without days away, one-offs and the bonus.</p>` : ''}${stmt}</section>`;
     // 5. day to day
     const DI = dayInfo(key);
     const flexA = C.sum(['everyday', 'lifestyle', 'trips'], (b) => A.cost[b] || 0); const chartT = C.sum(DI.vals, (x) => x); const gapT = Math.abs(chartT - flexA) > 1;
     const tie = gapT ? `<button type="button" class="tie-dot" data-act="info" data-v="tie" aria-label="Chart and statement differ" aria-expanded="${ui.info === 'tie'}"></button>` : '';
     const tieP = gapT && ui.info === 'tie' ? `<ul class="st-l tie-l"><li><span>Chart</span><b class="num">${eur(chartT)}</b></li><li><span>Statement</span><b class="num">${eur(flexA)}</b></li></ul>` : '';
-    const daily = DI.vals.some((v) => v > 0) ? `<section class="card" id="daily"><div class="card-h"><h2>Day to day</h2>${tie}</div>${tieP}${dayChart({ vals: DI.vals, away: DI.awayIx, start: DI.rg.from, aria: `Everyday, lifestyle and trips spending for each day of ${codeA}: ${eurT(chartT)} in total.` })}</section>` : '';
+    const grpDays = M.group && M.group !== 'left', vals = M.pick ? book().daysOf(key, { cat: M.pick }) : grpDays ? book().daysOf(key, { group: M.group }) : DI.vals, picked = M.pick || (grpDays ? M.title : ''), two = wide || window.innerWidth > 700;
+    const more = picked ? `<button type="button" class="btn-ghost" data-act="${M.pick ? 'cf-cell' : 'm-tx'}" data-m="${key}" data-c="${esc(M.pick || M.group)}">Transactions</button>` : DI.vals.some((v, i) => v > 0 && DI.awayIx.has(i)) ? chKey([['var(--ch-main)', 'At home'], ['var(--ch-in)', 'Away']]) : '';
+    const daily = picked || DI.vals.some((v) => v > 0) ? `<section class="card" id="daily"><div class="card-h"><h2>${esc(picked || 'Day to day')}</h2>${picked ? '' : tie}${more}</div>${picked ? '' : tieP}${dayChart({ vals, away: DI.awayIx, start: DI.rg.from, part: wide ? 'main' : two ? 'half' : 'card', aria: `${picked || 'Everyday, lifestyle and trips'} spending for each day of ${codeA}: ${eurT(C.sum(vals, (x) => x))} in total.` })}</section>` : '';
     // 6. metrics: the same lines as on Over time
     const MU = book().usualCounts(key), uM = { rate: uMoney > 0 && uLeft != null ? uLeft / uMoney : null, perHome: DI.uPerHome, groceryTrips: MU.groceries.n, groceryAvg: MU.groceries.avg, eatingTimes: MU.eating.n, eatingAvg: MU.eating.avg };
     const metrics = `<section class="card" id="metrics"><div class="card-h"><h2>Metrics</h2></div><div class="tm-w ot-w m-w"><table class="tm-t ot-t m-t"><thead><tr><th scope="col" class="tm-l">EUR</th><th class="num${closed ? '' : ' tm-now'}" scope="col">${esc(codeA)}</th><th class="num tm-u" scope="col">Usual</th></tr></thead><tbody>${OT_METRICS.map(([l, m, show]) => `<tr><th scope="row" class="tm-l">${l}</th><td class="num">${show(A.metrics[m])}</td><td class="num tm-u">${show(uM[m])}</td></tr>`).join('')}</tbody></table></div></section>`;
@@ -91,7 +100,7 @@
     const late = book().month(key).late; if (late.length) flag(`${late.length} late line${late.length > 1 ? 's' : ''} from ${[...new Set(late.map((e) => ML(e.late)))].join(', ')}, ${eurT(Math.abs(C.sum(late, (e) => e.amount)))}`, `data-act="flag-q" data-m="${key}" data-q="from closed month"`);
     const flags = fl.length ? `<section class="card" id="flags"><div class="card-h"><h2>To look at</h2></div><ul class="flags">${fl.join('')}</ul></section>` : '';
     const lock = isClosed(key) ? `<div class="lockbar"><span class="sm muted">${icon('check', 'sm')} Closed. Late lines count in the current month.</span><button type="button" class="btn-ghost" data-act="reopen" data-v="${key}">Reopen</button></div>` : '';
-    return `<div class="mbar" id="mbar"><div class="mbar-in" role="group" aria-label="Cycle">${periodBarHtml(key)}</div></div>${lock}${flags}${steer}<div class="m-grid"><div class="m-main">${statement}</div><div class="m-side">${metrics}</div></div>${spendingCard(key)}${daily}${steerSheet()}${sheetHtml()}${moveHtml()}`;
+    return `<div class="mbar" id="mbar"><div class="mbar-in" role="group" aria-label="Cycle">${periodBarHtml(key)}</div></div>${lock}${flags}${steer}<div class="m-grid${Object.values(open).some(Boolean) ? ' m-open' : ''}"><div class="m-main">${statement}${daily}</div><div class="m-side">${metrics}${detailCard(key, M)}</div></div>${steerSheet()}${sheetHtml()}${moveHtml()}`;
   }
   const periodBarHtml = (key) => { const ks = cycleKeys(); const i = ks.indexOf(key); return `<button type="button" class="btn-icon" data-act="per" data-v="-1" aria-label="Previous cycle" ${i <= 0 ? 'disabled' : ''}>${icon('chevL')}</button><b>${esc(cycleCode(key))}</b><button type="button" class="btn-icon" data-act="per" data-v="1" aria-label="Next cycle" ${i >= ks.length - 1 ? 'disabled' : ''}>${icon('chevR')}</button>`; };
   // the slim bar shows once the page header has scrolled out of view; the quick-add sheet takes focus when it opens

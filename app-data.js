@@ -13,11 +13,11 @@
     if (!loaded) return toast('Your data is not open yet'); const day = todayISO(), was = S.settings.lastExport; S.settings.lastExport = day; const text = JSON.stringify(backupData()); S.settings.lastExport = was;
     if (await offerFile(`ledger-backup-${day}.json`, text)) { S.settings.lastExport = day; save(); render(); }
   }
-  // a backup of this app, in the current format or an earlier one, as { data, check }
+  // a backup of this app, as { data, check }
   async function readBackup(v) {
     if (!v || v.app !== 'ledger') throw new Error('not a backup'); if (v.schemaVersion > SCHEMA) throw new Error('newer');
     if (v.schemaVersion === SCHEMA) { const { app, exportedAt, check, ...data } = v; return { data: { ...emptyData(), ...data }, check }; }
-    const old = v.schemaVersion ? v : { ...v, model: v.cfg }; if (!old.model || !Array.isArray(old.model.accounts)) throw new Error('not a backup'); const { data, report } = await oldFormat(old); const { netWorth, files, lines } = v.check || {}; return { data, check: v.check && { netWorth, files, lines }, left: report.dropped.length };
+    throw new Error('old');
   }
   function summary(d) {
     const n = dataCount(d), dates = Object.values(d.files).flatMap((f) => [f.from, f.to]).concat(Object.values(d.entries).map((e) => e.date)).sort();
@@ -27,7 +27,7 @@
   async function openBackup(file) {
     if (!file) return;
     try { const r = await readBackup(JSON.parse(await file.text())); ui.restore = { name: file.name, ...r, sum: summary(r.data) }; render(); setTimeout(() => { const el = document.getElementById('restore-card'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60); }
-    catch (e) { console.error(e); toast(e && e.message === 'newer' ? 'That backup is from a newer version of Ledger' : 'That file is not a Ledger backup'); }
+    catch (e) { console.error(e); toast(e && e.message === 'newer' ? 'That backup is from a newer version of Ledger' : e && e.message === 'old' ? 'That backup is from before version 12' : 'That file is not a Ledger backup'); }
   }
   // saves everything in one go; the screen only changes once the save has worked
   async function replaceData(next) { clearTimeout(timer); dirty = false; while (writing) await new Promise((r) => setTimeout(r, 50)); const ok = await storeDo(() => Store.replaceAll(dataRows(next), SAFE)); if (ok) { S = next; changed(); } return ok; }

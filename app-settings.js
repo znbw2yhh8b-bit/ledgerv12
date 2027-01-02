@@ -65,4 +65,3 @@
       <h3 class="mt">Count as home</h3><ul class="simple sm">${manual(away.home, 'home') || '<li class="muted">None.</li>'}</ul>
       <h3 class="mt">Add a correction</h3><div class="row wrap as-add"><select class="sel" id="aw-kind" aria-label="Kind"><option value="away">Away</option><option value="home">Home</option></select>${pick('aw-from', 'From')}${pick('aw-to', 'To')}<button type="button" class="btn-sm" data-act="away-add">${icon('plus', 'sm')} Add</button></div></details></section>`;
   }
-  const ord = (d) => d + (d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th');

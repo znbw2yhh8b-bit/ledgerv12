@@ -170,9 +170,10 @@
   }
   // day-to-day spending per day of a month: Everyday, Lifestyle and Trips; a line dated outside the month sits on its first or last day
   const FLEX = ['everyday', 'lifestyle', 'trips'];
-  function flexDays(txs, key, from, len, skip) {
+  const flexDays = (txs, key, from, len, skip) => sumDays(txs, key, from, len, (t) => !(skip && skip(t)) && FLEX.includes(bucket6Of(t.cat)));
+  function sumDays(txs, key, from, len, has) {
     const a = new Array(len).fill(0);
-    txs.forEach((t) => { if (t.month !== key || (skip && skip(t)) || !FLEX.includes(bucket6Of(t.cat))) return; a[Math.max(0, Math.min(len - 1, dayIdx(from, t.date)))] -= t.amt; });
+    txs.forEach((t) => { if (t.month !== key || !has(t)) return; a[Math.max(0, Math.min(len - 1, dayIdx(from, t.date)))] -= t.amt; });
     return a;
   }
   const cumul = (a, upTo) => { let s = 0; return a.map((v, i) => (upTo != null && i > upTo ? null : (s += v))); };
@@ -236,6 +237,6 @@
     return out;
   }
 
-  const Core = { r2, sum, hash, addMonths, MONTHS, monthLabel, fmtDate, dayIdx, dayAdd, median, budgetMonth, monthRange, covers, CATS, BUCKET6, BUCKET6_OF, setCats, catGroup, bucket6Of, incomeCats, otherIncomeCats, otherIncome, RULES, categorise, titleCase, suggestKeyword, merchant, mandate, daysAway, flexDays, cumul, medCurve, parseCSV, csvToTx };
+  const Core = { sumDays, r2, sum, hash, addMonths, MONTHS, monthLabel, fmtDate, dayIdx, dayAdd, median, budgetMonth, monthRange, covers, CATS, BUCKET6, BUCKET6_OF, setCats, catGroup, bucket6Of, incomeCats, otherIncomeCats, otherIncome, RULES, categorise, titleCase, suggestKeyword, merchant, mandate, daysAway, flexDays, cumul, medCurve, parseCSV, csvToTx };
   if (typeof module !== 'undefined' && module.exports) module.exports = Core; else root.Core = Core;
 })(typeof window !== 'undefined' ? window : globalThis);

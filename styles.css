@@ -656,7 +656,7 @@ a.btn-sm { text-decoration: none; }
 .tag-bad { color: var(--bad); background: var(--bad-soft); }
 @media (max-width: 700px) { .stg-b { grid-template-columns: minmax(0, 1fr); } }
 
-.oc-h, .oc-c, .oc-r, .oc-t, .oc-w, .oc-p { display: flex; align-items: center; }
+.oc-h, .oc-c, .oc-r, .oc-t, .oc-w { display: flex; align-items: center; }
 .oc-h { justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-4); }
 .oc-c { position: relative; flex: 0 1 auto; gap: var(--sp-1); }
 .oc-c h2 { margin: 0; }
@@ -673,17 +673,23 @@ a.btn-sm { text-decoration: none; }
 .oc-w b { color: var(--ink-2); font-weight: var(--fw-semi); font-variant-numeric: tabular-nums; }
 .oc-w i { width: var(--sp-4); border-top: var(--bw-2) dashed var(--ink-3); }
 .oc-p em { font-style: normal; font-size: var(--fs-1); color: var(--muted); }
-.oc-l { margin-top: var(--sp-3); }
-@media (min-width: 701px) { .oc-v, .oc-l { margin-right: var(--sp-6); } }
+/* the list is one grid, so dots, names, shares, amounts and arrows each keep their column. A short list opens up a little to meet the foot of the graph */
+.oc-l { margin-top: var(--sp-3); display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; grid-auto-rows: minmax(var(--tap), 1fr); }
+.oc-l:not(:has(> :nth-child(3))) { grid-auto-rows: var(--tap); } /* two lines would stand too far apart */
+@media (min-width: 701px) { .oc-v, .oc-l { margin-right: var(--sp-5); } .oc-top .oc-ch { margin-top: calc(-1 * (var(--tap) + var(--sp-3))); } }
 @media (min-width: 701px) and (max-width: 1023px) { .oc-p .pc { display: none; } }
-.oc-p { gap: var(--sp-2h); width: 100%; min-height: var(--tap); padding: 0; border: 0; border-top: var(--bw) solid var(--line); background: none; font: inherit; font-size: var(--fs-2); color: var(--ink-2); text-align: left; }
+.oc-p { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-content: center; align-items: baseline; width: 100%; min-height: var(--tap); padding: 0; border: 0; border-top: var(--bw) solid var(--line); background: none; font: inherit; font-size: var(--fs-2); color: var(--ink-2); text-align: left; }
 .oc-v .neg, .oc-p .neg { color: var(--bad); }
 .oc-p.go { cursor: pointer; }
-.oc-p > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.oc-p > i { grid-column: 1; align-self: center; margin-right: var(--sp-2h); }
+.oc-p > span { grid-column: 2; min-width: 0; overflow-wrap: anywhere; }
+.oc-p > span:has(+ b) { grid-column: 2 / span 2; }
+.oc-p > em { grid-column: 3; margin-left: var(--sp-2); text-align: right; }
+.oc-p > b { grid-column: 4; margin-left: var(--sp-2h); text-align: right; }
 .oc-p b { color: var(--ink); font-weight: var(--fw-semi); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.oc-p.go::after { content: ""; background: var(--line-2); }
+.oc-p.go::after { content: ""; grid-column: 5; align-self: center; margin-left: var(--sp-2); background: var(--line-2); }
 .chart .oc-hit { fill: transparent; cursor: pointer; }
-@media (max-width: 700px) { .oc-g { display: block; } .oc-ch { margin-top: var(--sp-4); } .oc-h { flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); } .oc-c { flex-basis: 100%; } .oc-r { width: 100%; flex-direction: row-reverse; justify-content: space-between; } }
+@media (max-width: 700px) { .oc-g { display: block; } .oc-ch { margin-top: var(--sp-4); } .oc-h { flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); } .oc-r { margin-left: auto; } }
 
 /* ---------- Update: Reconcile ---------- */
 .rc-t .rc-d > td { padding: 0 var(--sp-2h) var(--sp-3) var(--sp-6); text-align: left; white-space: normal; }

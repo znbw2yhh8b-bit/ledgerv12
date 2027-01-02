@@ -58,7 +58,7 @@
 
   // ---------- saving: every read and write goes through Store (storage.js) ----------
   // keys: ledger (everything but the two below), file/<id> (one bank file with its lines), entry/<id> (one typed entry), safety/* (copies taken before an import or an update)
-  const APP_VERSION = '13.4', SCHEMA = 2, SAFE = 'safety/', BEFORE_IMPORT = SAFE + 'before-import', BEFORE_12 = SAFE + 'before-12';
+  const APP_VERSION = '13.5', SCHEMA = 2, SAFE = 'safety/', BEFORE_IMPORT = SAFE + 'before-import', BEFORE_12 = SAFE + 'before-12';
   let sync = 'starting', loaded = false, timer = 0, writing = false, dirty = false; // nothing is written before the saved data has loaded
   const ONLINE = () => Store.backend !== 'local';
   function setSync(x) { const prev = sync; sync = x; ['sync', 'sync-side'].forEach((id) => { const el = document.getElementById(id); if (el) el.outerHTML = syncPill(id === 'sync-side'); }); if (x !== prev && x === 'error') toast('Last save failed'); }
@@ -122,10 +122,13 @@
 
   // the chart kit: every graph is drawn with these, and every size comes from theme.css (--ch-…), one unit = one pixel
   const chSizes = {}, ch = (n) => (n in chSizes ? chSizes[n] : (chSizes[n] = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ch-' + n)) || 0));
+  const tv = (n) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(n)) || 0; // a size of theme.css by its name
   const px = (el, k) => parseFloat(getComputedStyle(el)[k]) || 0;
   // the width a graph gets: a card, the graph side of a card, or half a card
-  function chW(part) { const t = (n) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(n)) || 0, m = document.querySelector('.main'), w = Math.min(m && m.clientWidth ? m.clientWidth - px(m, 'paddingLeft') - px(m, 'paddingRight') : t('--content-w'), t('--content-w')) - 2 * t('--sp-4') - 2 * t('--bw'); return Math.round((window.innerWidth <= 700 && part !== 'quarter') || part === 'card' ? w : part === 'side' ? (window.matchMedia('(max-width: 1023px)').matches ? w : (w + 2 * t('--sp-4') + 2 * t('--bw') - t('--sp-4')) / 3 - 2 * t('--sp-4') - 2 * t('--bw')) : part === 'quarter' ? (window.innerWidth <= 700 ? (w - t('--sp-5')) / 2 : (w - 3 * t('--sp-6')) / 4) : part === 'main' ? (w + t('--sp-4') + 2 * t('--bw')) * 2 / 3 - t('--sp-4') * 4 / 3 - 2 * t('--bw') : part === 'half' ? (w - t('--sp-5')) / 2 : w * ch('share') / 100); }
+  function chW(part) { const t = tv, m = document.querySelector('.main'), w = Math.min(m && m.clientWidth ? m.clientWidth - px(m, 'paddingLeft') - px(m, 'paddingRight') : t('--content-w'), t('--content-w')) - 2 * t('--sp-4') - 2 * t('--bw'); return Math.round((window.innerWidth <= 700 && part !== 'quarter') || part === 'card' ? w : part === 'side' ? (window.matchMedia('(max-width: 1023px)').matches ? w : (w + 2 * t('--sp-4') + 2 * t('--bw') - t('--sp-4')) / 3 - 2 * t('--sp-4') - 2 * t('--bw')) : part === 'quarter' ? (window.innerWidth <= 700 ? (w - t('--sp-5')) / 2 : (w - 3 * t('--sp-6')) / 4) : part === 'main' ? (w + t('--sp-4') + 2 * t('--bw')) * 2 / 3 - t('--sp-4') * 4 / 3 - 2 * t('--bw') : part === 'half' ? (w - t('--sp-5')) / 2 : w * ch('share') / 100); }
   const chH = (levels) => (window.innerWidth > 700 ? ch('h') : ch('h-phone') + (levels ? ch('h-sub') : 0)); // on a phone a second level adds its height
+  // a graph beside a list ends where the list ends: the figure, then a line each, --ch-lines at least. Two levels need the full height. head: with no buttons over it, it starts beside the title
+  function chBeside(n, levels, head) { const t = tv, l = t('--fs-hero') * t('--lh-tight') + t('--fs-1') * t('--lh-body') + t('--sp-3') + Math.max(ch('lines'), n) * t('--tap'); return window.innerWidth > 700 ? Math.round(Math.max(l, levels ? ch('h') : 0) + (head ? t('--tap') + t('--sp-3') : 0)) : chH(levels); }
   const chSvg = (W, H, g, label) => `<svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(label)}">${g}</svg>`;
   const chRule = (x1, x2, y1, y2, cls) => `<line class="${cls}" x1="${x1.toFixed(1)}" x2="${x2.toFixed(1)}" y1="${y1.toFixed(1)}" y2="${y2.toFixed(1)}"/>`;
   const chAxis = (low, top, y, W, n, f) => niceTicks(low, top, n).filter((t) => t <= top && t >= low).map((t) => chRule(ch('left'), W, y(t), y(t), t ? 'grid' : 'base') + svgT(ch('left') - ch('pad'), y(t) + ch('mid'), (f || frNum)(t), 'axis', 'end')).join('');
@@ -202,7 +205,7 @@
   }
   function ocMean(id, closed) { if (ocStock(id)) return ocVal(D.now.key, id); const p = book().period(closed, true); return p && ocGet(p, id); }
   function ocChart(id, d, o = {}) {
-    const { closed, stock, ks, parts, at } = d, W = chW(), fl = o.flow, H = chH(fl) - (o.key ? ch('key') : 0), L = ch('left'), T = o.key ? ch('pad') : ch('top'), B = ch('foot') + (ks.some((k) => !ocFy(k)) ? ch('line-h') : 0), slot = (W - L) / ks.length, bw = chBarW(slot), f = ocFmt(id), money = ['€', 'balance'].includes(ocUnit(id)), soft = (k) => ocYear(k) || k === D.now.key || (stock && worthEst(k)), cut = ks.findIndex(ocYear);
+    const { closed, stock, ks, parts, at } = d, W = chW(), fl = o.flow, H = o.H - (o.key ? ch('key') : 0), L = ch('left'), T = ch('pad'), B = ch('foot') + (ks.some((k) => !ocFy(k)) ? ch('line-h') : 0), slot = (W - L) / ks.length, bw = chBarW(slot), f = ocFmt(id), money = ['€', 'balance'].includes(ocUnit(id)), soft = (k) => ocYear(k) || k === D.now.key || (stock && worthEst(k)), cut = ks.findIndex(ocYear);
     const vals = ks.map((k) => ocVal(k, id)), all = vals.filter((v) => v != null), ins = fl ? fl.ms.map((m) => m.in) : [], outs = fl ? fl.ms.map((m) => m.out) : [], top = Math.max(1e-6, ...all), low = Math.min(0, ...all) * 1.08, z2 = H - B - (fl ? ch('h-sub') : 0), y = (v) => T + (z2 - T) * (top - v) / (top - low), cx = (i) => L + slot * (i + 0.5);
     let g = chAxis(low, top, y, W, 4, money ? frNum : f);
     const st = slot < 24 ? (cut > 0 ? 4 : 2) : slot < 32 ? 2 : 1; ks.forEach((k, i) => { const l = ocLab(k), on = k === at, shown = at && st > 1 ? on || (i % st === 0 && Math.abs(ks.indexOf(at) - i) > 1) : (ocYear(k) ? ks.length - 1 - i : cut > 0 && cut - i < st ? 1 : i) % st === 0; if (shown) g += svgT(cx(i), H - B + ch('foot') - ch('cap'), ocFy(k) ? l.slice(0, 4) : l.slice(0, 3), on ? 'cap' : 'axis', 'middle'); if (!ocFy(k) && (i === 0 || (l.startsWith('Jan') && i > 1 && shown))) g += svgT(Math.min(cx(i), W - ch('half') / 2), H - B + ch('foot') - ch('cap') + ch('line-h'), '20' + l.slice(-2), 'axis', 'middle'); });
@@ -234,8 +237,8 @@
   }
   // ---------- what matters for each kind of money, and the drawing that answers it ----------
   // a balance day by day: how close to zero it gets
-  function dayLine(Y) {
-    const W = chW(), H = chH(), L = ch('left'), T = ch('top'), B = ch('foot'), P = Y.days, n = P.length - 1, hi = Math.max(1, Y.high.amount), lo = Math.min(0, Y.low.amount * 1.3), y = (v) => T + (H - T - B) * (hi - v) / (hi - lo), x = (i) => L + (W - L - ch('dot')) * i / n, l = P.map((p, i) => [x(i), y(p.amount)]), at = (p) => P.findIndex((q) => q.date === p.date), hx = x(at(Y.high));
+  function dayLine(Y, H) {
+    const W = chW(), L = ch('left'), T = ch('top'), B = ch('foot'), P = Y.days, n = P.length - 1, hi = Math.max(1, Y.high.amount), lo = Math.min(0, Y.low.amount * 1.3), y = (v) => T + (H - T - B) * (hi - v) / (hi - lo), x = (i) => L + (W - L - ch('dot')) * i / n, l = P.map((p, i) => [x(i), y(p.amount)]), at = (p) => P.findIndex((q) => q.date === p.date), hx = x(at(Y.high));
     const months = P.map((p, i) => [p.date, i]).filter(([d, i]) => d.slice(8) === '01' && x(i) < W - ch('half') / 2), every = Math.ceil(30 * months.length / (W - L));
     return chSvg(W, H, chAxis(lo, hi, y, W, 4) + `<path class="ch-zone" d="${chPath(l.concat([[x(n), y(0)], [x(0), y(0)]]))}Z"/><path class="ln" d="${chPath(l)}"/>` + chDot(hx, y(Y.high.amount)) + chDot(x(at(Y.low)), y(Y.low.amount), Y.low.amount < 0 ? 'over' : '') + svgT(Math.min(W - ch('half'), Math.max(L + ch('half'), hx)), y(Y.high.amount) - ch('pad'), frNum(Math.round(Y.high.amount)), 'cap', 'middle') + months.map(([d, i], q) => (q % every ? '' : svgT(x(i), H - ch('cap'), ML(d.slice(0, 7)).slice(0, 3), 'axis', 'middle'))).join(''), `Balance day by day, from ${eurT(Y.low.amount)} to ${eurT(Y.high.amount)}`);
   }
@@ -244,7 +247,7 @@
     if (id === 'wealth') return null; const B = book(), g = ocGrp(id), all = S.accounts.filter((a) => (id[0] === 'a' ? a.id === id.slice(2) : grpOf(a) === g)), as = all.filter((a) => a.type !== 'deposit'), many = d.parts.length > 0; if (!as.length) return null;
     const IN = 'var(--ch-in)', F = fcRun(), ids = all.map((a) => a.id), rows = [...new Set(as.map(rowOf))], plan = Engine.planOf(S.plan, as.map((a) => a.id)), at = d.at || d.def, months = d.ks.filter((k) => !ocYear(k)), pick = (l) => l.find((x) => x.k === at), split = (l, a, b) => (k) => { const x = l.find((y) => y.k === k); return [[Math.max(0, Math.min(x[a], x.value)), IN], [Math.max(0, x[b]), 'var(--ch-main)']]; };
     if (ui.view === 'worth') {
-      const Y = B.overTime(ids, months); if (g === 'cur') return { plain: 1, main: dayLine(Y), rows: many ? null : [[`Highest, ${fmtDate(Y.high.date)}`, eur(Y.high.amount)], ['Average', eur(Y.mean)], [`Lowest, ${fmtDate(Y.low.date)}`, eur(Y.low.amount)], ['Days below zero', Y.below]] };
+      const Y = B.overTime(ids, months); if (g === 'cur') return { plain: 1, main: (H) => dayLine(Y, H), rows: many ? null : [[`Highest, ${fmtDate(Y.high.date)}`, eur(Y.high.amount)], ['Average', eur(Y.mean)], [`Lowest, ${fmtDate(Y.low.date)}`, eur(Y.low.amount)], ['Days below zero', Y.below]] };
       const last = F.years[F.years.length - 1], flow = { ms: Y.months, line: plan.month }, key = (l) => l.concat(Y.out <= -0.5 ? [['var(--ch-out)', 'Taken out']] : [], plan.month ? [['var(--ink-2)', `Plan ${eur(plan.month)}`, 'dash']] : []); if (many) return { flow, key: key([[IN, 'Paid in']]) }; const end = [`Plan, ${ML(last.year + '-10', true)}`, eur(ocVal('y' + last.year, id)), '', id];
       if (g === 'sav') { const x = B.savings(as[0].id, at === D.now.key ? D.today : B.range(at).to); return { flow, key: key([[GRP.find((q) => q[0] === g)[2], 'Balance'], [IN, 'Paid in']]), rows: [...(x.room == null ? [] : [['Room left', eur(x.room)]]), ['Return', pct1(x.rate)], ['Earns a year', eur(x.year)], end] }; }
       const l = B.invested(ids, months), x = pick(l); return { flow, key: key([]), split: split(l, 'paid', 'gain'), rows: [['Paid in', eur(x.paid), IN], ['Gain', eur(x.gain), 'var(--ch-main)'], ['Return so far', x.rate == null ? '–' : pct1(x.rate)], ['Return planned', pct1(as[0].return || 0)], end] };
@@ -261,8 +264,8 @@
     const ext = parts.length ? [] : closed.filter((k) => ocVal(k, id) != null), by = (sg) => ext.reduce((m, k) => (sg * (ocVal(k, id) - ocVal(m, id)) > 0 ? k : m), ext[0]);
     const rows = IN.rows ? IN.rows.map(([l, x, c, to]) => line(l, x, '', c ? dot(c) : '', to ? ['oc-plan', to] : null)) : parts.length ? parts.map((p) => { const n = ocPart(at || closed, id, parts, p); return line(esc(ocName(p)), show(n), stock && v ? `<em class="pc num">${pctS(n / v)}</em>` : '', IN.plain ? '' : dot(ocPartCol(parts, p)), p === 'rest' ? null : ['oc-only', p]); })
       : fy ? d.ks.filter(ocYear).map((k) => line(ocLab(k), show(ocVal(k, id)), '', '', ['oc-at', k])) : ext.length ? [['Highest', by(1)], ['Lowest', by(-1)], ['Latest', ext[ext.length - 1]]].map(([l, k]) => line(l, show(ocVal(k, id)), `<em>${ML(k)}</em>`, '', ['oc-at', k])) : [];
-    if (P) rows.push(line('Your pace, 12 months', f(P.at), '', dot('var(--ink-2)', 'dash')));
-    const key = IN.key && IN.key.length ? chKey(IN.key) : ''; return `<section class="card oc" id="sec-chart">${head}<div class="oc-g">${big}<div class="oc-ch">${IN.main || key + ocChart(id, d, { flow: IN.flow, split: IN.split, key, pace: P })}</div><div class="oc-l">${rows.join('')}</div></div></section>`;
+    if (P) rows.push(line('Pace, 12 months', f(P.at), '', dot('var(--ink-2)', 'dash')));
+    const key = IN.key && IN.key.length ? chKey(IN.key) : '', H = chBeside(rows.length, IN.flow, fy); return `<section class="card oc${fy ? ' oc-top' : ''}" id="sec-chart">${head}<div class="oc-g">${big}<div class="oc-ch">${IN.main ? IN.main(H) : key + ocChart(id, d, { H, flow: IN.flow, split: IN.split, key, pace: P })}</div><div class="oc-l">${rows.join('')}</div></div></section>`;
   }
   const otSeg = (a, cur, opts) => `<div class="seg-ctl" role="group">${opts.map(([v, l]) => `<button type="button" class="${String(cur) === String(v) ? 'on' : ''}" data-ot="${a}" data-v="${v}" aria-pressed="${String(cur) === String(v)}">${l}</button>`).join('')}</div>`;
   const NAVL = Object.fromEntries(VIEWS), GICON = { time: 'forecast', forecast: 'flag', update: 'close' };

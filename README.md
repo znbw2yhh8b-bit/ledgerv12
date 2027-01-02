@@ -92,6 +92,12 @@ The app then saves every change to Supabase and reloads changes from other devic
 
 **Another backend:** write an object with `init`, `get`, `set`, `list` and `remove` in `storage.js`, and pick it in the `Store` line at the bottom. No page needs to change.
 
+## Version 13.5
+- Top card of Over time, Wealth and Forecast: the graph ends where the list ends (`chBeside`), its tallest bar starts level with the figure, and on Forecast, which has no period buttons, it starts beside the title.
+- The list of that card and of Steering is one grid: dots, names, shares, amounts and arrows each keep their column.
+- On a phone the period buttons sit beside the title.
+- `tv` reads a size of theme.css by its name, in one place.
+
 ## Version 13.4
 - The arrows of the lists in Filters and Add entry have their size back. `check-theme.js` refuses an arrow without a size.
 - On a phone, Filters stays inside its margins and the heading of Update balances no longer covers the first line.

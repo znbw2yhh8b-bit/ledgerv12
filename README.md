@@ -92,6 +92,10 @@ The app then saves every change to Supabase and reloads changes from other devic
 
 **Another backend:** write an object with `init`, `get`, `set`, `list` and `remove` in `storage.js`, and pick it in the `Store` line at the bottom. No page needs to change.
 
+## Version 13.4
+- The arrows of the lists in Filters and Add entry have their size back. `check-theme.js` refuses an arrow without a size.
+- On a phone, Filters stays inside its margins and the heading of Update balances no longer covers the first line.
+
 ## Version 13.3
 - One table for the four sheets of Steering (`popTable`), and one size for the text of every table.
 - Six text sizes (12, 13, 15, 17, 28, 48) and three weights.

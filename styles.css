@@ -581,7 +581,7 @@ a.flag-r { text-decoration: none; }
 .w-tc { display: block; font-weight: var(--fw-reg); font-size: var(--fs-cap); }
 
 /* entry sheet: amount, then rows of label and value */
-.eform { display: grid; gap: var(--sp-4); }
+.eform { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
 .e-amt { display: flex; align-items: baseline; justify-content: flex-start; gap: var(--sp-1h); padding: var(--sp-2) 0 var(--sp-1); }
 .e-amt .q-eur { font-size: var(--fs-title); font-weight: var(--fw-semi); color: var(--muted); }
 .e-amt .inp { width: 100%; border: 0; background: none; box-shadow: none; text-align: left; line-height: var(--lh-tight); font-weight: var(--fw-semi); padding: 0; min-height: var(--sp-7); field-sizing: content; font-size: var(--fs-hero); letter-spacing: var(--track-tight); }
@@ -594,7 +594,7 @@ a.flag-r { text-decoration: none; }
 .er-v select, .er-v input { font: inherit; color: var(--ink); border: 0; background: none; box-shadow: none; padding: 0; margin: 0; min-height: var(--tap); max-width: 100%; text-align: right; text-align-last: right; -webkit-appearance: none; appearance: none; cursor: pointer; }
 .er-v input { cursor: text; width: 100%; }
 .er-v input[type=date] { width: auto; }
-.er-v select { padding-right: var(--sp-3); background: var(--chev-d) no-repeat right center; }
+.er-v select { padding-right: var(--sp-5); background: var(--chev-d) no-repeat right center / var(--ic-s); }
 .er-v select:focus, .er-v input:focus { outline: none; color: var(--accent); }
 .er .seg-ctl { margin: var(--sp-1h) 0; }
 .e-sum { margin: 0; min-height: 1.4em; }
@@ -738,3 +738,4 @@ a.btn-sm { text-decoration: none; }
 .pop-o { display: inline-flex; align-items: center; gap: var(--sp-1); position: relative; }
 .pop-o::after { content: ''; position: absolute; inset: calc(-1 * var(--sp-7)) calc(-1 * var(--sp-6)) calc(-1 * var(--sp-2)) 0; }
 .w-pop tr.tot + tr.tot > * { border-top: 0; }
+.sheet .tbl thead th { position: static; }

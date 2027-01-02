@@ -20,6 +20,9 @@ fs.readFileSync(`${__dirname}/styles.css`, 'utf8').split('\n').forEach((l, i) =>
 fs.readdirSync(__dirname).filter((f) => /^app-.*\.js$/.test(f)).forEach((f) => fs.readFileSync(`${__dirname}/${f}`, 'utf8').split('\n').forEach((l, i) => [...l.matchAll(/svgT\((.{0,160}?), (?:frNum|ML|fmtDate|tmNum|d ===|'|`|q\.l|ocFy|Math\.abs)/g)].forEach((m) => { const t = m[1].match(/[+-] (\d\d?)(?![\d.)]*\))\b/); if (t) bad.push(`${f}:${i + 1}  place on a graph: ${t[0]}`); })));
 scan('styles.css', /(stroke-width|stroke-dasharray|opacity)\s*:\s*(?!0\b|1\b)[\d.]+/, 'chart line or fade');
 fs.readdirSync(__dirname).filter((f) => /^app-.*\.js$|^book\.js$/.test(f)).forEach((f) => scan(f, /(fill|stroke|color|background)\s*[=:]\s*\\?["']?(#[0-9a-fA-F]{3,8}\b|rgba?\()|'#[0-9a-fA-F]{6}'/, 'colour'));
+// an arrow drawn as a background must say its size, or it fills what it finds
+css0().forEach((r) => { if (/background(-image)?:[^;]*var\(--chev/.test(r) && !/\/ ?var\(--ic|background-size/.test(r)) bad.push(`styles.css  arrow without a size: ${r.split('{')[0].trim()}`); });
+function css0() { return fs.readFileSync(`${__dirname}/styles.css`, 'utf8').match(/[^{}]+\{[^{}]*\}/g); }
 // every var() used must exist
 const theme = fs.readFileSync(`${__dirname}/theme.css`, 'utf8'), css = fs.readFileSync(`${__dirname}/styles.css`, 'utf8');
 const defined = new Set([...(theme + css).matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));

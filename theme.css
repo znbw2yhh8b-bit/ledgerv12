@@ -52,7 +52,7 @@
 
   /* ---- 3. components ---- */
   --tap: 44px; --tap-sm: 36px;
-  --row-h: 40px;
+  --row-h: 36px;
   --bar-h: 8px;
   --check: 18px;
   --side-w: 232px; --top-h: 52px; --tabbar-h: 58px; --content-w: 1120px;
@@ -62,9 +62,9 @@
 
   /* ---- 4. charts: read by styles.css and by the one chart kit in app-shell.js ---- */
   --ch-main: var(--s1); --ch-in: var(--n3); --ch-out: var(--ink-3); --ch-over: var(--amber); --ch-zone: var(--surface-2);
-  --ch-share: 62.5%; --ch-h: 306px; --ch-h-phone: 250px; --ch-h-sub: 84px; --ch-h-half: 172px; --ch-h-day: 200px; --ch-h-tall: 360px; --ch-slot: 73px; --ch-slots: 5; /* slot: a line of the detail on Month, slots: how many it always has room for */ --ch-h-mini: 120px;
+  --ch-share: 62.5%; --ch-h: 306px; --ch-h-phone: 250px; --ch-h-sub: 84px; --ch-h-half: 172px; --ch-h-day: 200px; --ch-h-tall: 360px; --ch-slot: 66px; --ch-slots: 5; /* slot: a line of the detail on Month, slots: how many it always has room for */ --ch-h-mini: 120px;
   --ch-left: 56px; --ch-top: 20px; --ch-foot: 24px; --ch-line-h: 14px; --ch-key: 26px;
-  --ch-bar: 28px; --ch-fill: 0.62; --ch-r: 3px; --ch-gap: 1.5px; --ch-dot: 5px;
+  --ch-bar: 28px; --ch-fill: 0.62; --ch-r: 3px; --ch-gap: 1.5px; --ch-dot: 5px; --ch-cap: 6px; /* cap: between a graph and its words */
   --ch-rule: 1px; --ch-ln: 2.5px; --ch-dash: 5 4; --ch-dots: 1 6; --ch-soft: 0.55; --ch-off: 0.25;
   --swatch: 10px; --c: var(--ch-main); /* --c: the colour of one swatch, set by the page */
 

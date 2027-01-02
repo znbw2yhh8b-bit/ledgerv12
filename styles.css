@@ -383,7 +383,7 @@ button.br-b:focus-visible { outline: var(--bw-2) solid var(--accent); outline-of
 .br-c { text-align: right; font-size: var(--fs-1); white-space: nowrap; }
 .br-d { margin: calc(-1 * var(--sp-hair)) 0 var(--sp-2); font-size: var(--fs-1); color: var(--muted); }
 
-.chart { max-width: 100%; height: auto; }
+.chart { max-width: 100%; height: auto; overflow: visible; }
 .chart .cap { font-weight: var(--fw-semi); font-family: var(--f-ui); font-size: var(--fs-cap); fill: var(--ink-2); font-variant-numeric: tabular-nums; }
 .mstrip { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--sp-2); }
 .mstrip .mm { display: grid; justify-items: center; gap: var(--sp-1); padding: var(--sp-2) 0; min-height: var(--tap); border-radius: var(--r-ctl); background: none; border: 0; font: inherit; color: var(--ink); font-size: var(--fs-cap); }
@@ -507,6 +507,7 @@ a.flag-r { text-decoration: none; }
 .sp { height: calc(var(--ch-slot) * var(--ch-slots)); display: grid; grid-auto-rows: var(--ch-slot); align-content: start; }
 .sp .br-b { height: 100%; min-height: 0; align-content: center; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'l v' 'l c' 'b b'; column-gap: var(--sp-2); row-gap: 0; padding: 0; }
 .sp .br-l { grid-area: l; line-height: var(--lh-body); } .sp .br-v { grid-area: v; line-height: var(--lh-body); font-size: var(--fs-2); } .sp .br-c { grid-area: c; line-height: var(--lh-body); min-height: calc(var(--fs-1) * var(--lh-body)); } .sp .br-bar { grid-area: b; margin-top: var(--sp-1h); }
+.sp .br-c.muted { margin-left: calc(-1 * var(--sp-7)); } /* the line under the name is free, so the words may start there */
 .sp .br-l small { display: block; font-size: var(--fs-1); color: var(--muted); }
 .sp [aria-pressed=true] { box-shadow: calc(-1 * var(--sp-2)) 0 var(--accent-soft), var(--sp-2) 0 var(--accent-soft); border-radius: 0; }
 .sp.tight { grid-auto-rows: minmax(0, 1fr); align-content: stretch; }
@@ -531,7 +532,6 @@ a.flag-r { text-decoration: none; }
 /* wide enough for every row name, so opening a group never moves the columns */
 .ot-w .tm-l { min-width: 182px; }
 .ot-t .bk-t { vertical-align: middle; font: inherit; background: none; border: 0; display: inline-flex; gap: var(--sp-1); align-items: center; color: inherit; cursor: pointer; min-height: 0 !important; height: auto !important; padding: 0 !important; width: auto !important; }
-.ot-t tr.ot-bk th, .ot-t tr.ot-bk td { padding-top: var(--sp-2); padding-bottom: var(--sp-2); }
 
 /* Month: steering | waterfall, half and half */
 
@@ -733,3 +733,10 @@ a.btn-sm { text-decoration: none; }
 .hb-d { font-size: var(--fs-1); color: var(--muted); font-variant-numeric: tabular-nums; }
 @media (min-width: 701px) { .hb-g { gap: var(--sp-6); } .hb { position: relative; } .hb + .hb::before { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--sp-6) / -2); border-left: var(--bw) solid var(--line); } }
 @media (max-width: 700px) { .hb-g { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.w-pop.ot-t .tm-l { min-width: 0; white-space: normal; }
+.w-pop.ot-t th, .w-pop.ot-t td { min-width: 0; padding-left: var(--sp-1); padding-right: var(--sp-1); }
+.sheet h2 small { font-size: var(--fs-1); font-weight: var(--fw-reg); }
+.due-t .tx-n, .due-t .tx-a { font-weight: var(--fw-bold); }
+.pop-o { display: inline-flex; align-items: center; gap: var(--sp-1); position: relative; }
+.pop-o::after { content: ''; position: absolute; inset: calc(-1 * var(--sp-7)) calc(-1 * var(--sp-6)) calc(-1 * var(--sp-2)) 0; }
+.txr:not(.due-t) + .due-t { border-top: var(--rule-total); }

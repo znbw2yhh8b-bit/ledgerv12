@@ -58,7 +58,7 @@
 
   // ---------- saving: every read and write goes through Store (storage.js) ----------
   // keys: ledger (everything but the two below), file/<id> (one bank file with its lines), entry/<id> (one typed entry), safety/* (copies taken before an import or an update)
-  const APP_VERSION = '13.1', SCHEMA = 2, SAFE = 'safety/', BEFORE_IMPORT = SAFE + 'before-import', BEFORE_12 = SAFE + 'before-12';
+  const APP_VERSION = '13.2', SCHEMA = 2, SAFE = 'safety/', BEFORE_IMPORT = SAFE + 'before-import', BEFORE_12 = SAFE + 'before-12';
   let sync = 'starting', loaded = false, timer = 0, writing = false, dirty = false; // nothing is written before the saved data has loaded
   const ONLINE = () => Store.backend !== 'local';
   function setSync(x) { const prev = sync; sync = x; ['sync', 'sync-side'].forEach((id) => { const el = document.getElementById(id); if (el) el.outerHTML = syncPill(id === 'sync-side'); }); if (x !== prev && x === 'error') toast('Last save failed'); }
@@ -161,7 +161,7 @@
     const W = chW(o.part || 'card'), L = ch('left'), n = o.vals.length, slot = (W - L) / n, bw = chBarW(slot), cx = (i) => L + slot * (i + 0.5), T = ch('top'), days = (y) => [0, 7, 14, 21, n - 1].map((i) => svgT(cx(i), y, String(+C.dayAdd(o.start, i).slice(8)), 'axis', 'middle')).join('');
     const H = ch(o.part === 'half' ? 'h-tall' : 'h-day'), z = H - ch('foot'), mx = Math.max(1, ...o.vals), y = (v) => z - (z - T) * v / mx, max = (i) => o.vals[i] >= Math.max(o.vals[i - 1] || 0, o.vals[i + 1] || 0);
     const top3 = o.vals.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).filter(([v, i]) => v > 0 && max(i)).map((p) => p[1]).reduce((l, i) => (l.length < 3 && l.every((q) => Math.abs(q - i) * slot >= 44) ? l.concat(i) : l), []);
-    return chSvg(W, H, chAxis(0, mx, y, W, 2) + o.vals.map((v, i) => (v > 0 ? chBar(cx(i), bw, z, Math.min(y(v), z - 1.5), o.away.has(i) ? 'var(--ch-in)' : 'var(--ch-main)') : '') + (top3.includes(i) ? svgT(cx(i), y(v) - 6, frNum(Math.round(v)), 'cap', 'middle') : '')).join('') + days(H - 6), o.aria);
+    return chSvg(W, H, chAxis(0, mx, y, W, 2) + o.vals.map((v, i) => (v > 0 ? chBar(cx(i), bw, z, Math.min(y(v), z - 1.5), o.away.has(i) ? 'var(--ch-in)' : 'var(--ch-main)') : '') + (top3.includes(i) ? svgT(cx(i), y(v) - ch('cap'), frNum(Math.round(v)), 'cap', 'middle') : '')).join('') + days(H - ch('cap')), o.aria);
   }
   // a card of second rank: folded, with its figure in sight
   const foldCard = (k, title, figure, note, body) => `<section class="card"><details data-k="${k}"${ui.dOpen[k] ? ' open' : ''}><summary><h2 class="inl">${title}</h2><span class="muted sm"><b class="ink">${figure}</b> ${note}</span></summary>${body}</details></section>`;
@@ -176,7 +176,7 @@
   const ocS = () => { const all = ui.ocV || (ui.ocV = {}); return all[ui.view] || (all[ui.view] = { id: ui.view === 'time' ? 'cost.total' : 'wealth', n: 12, at: null }); };
   const ocId = () => ocS().id, ocN = () => ocS().n, ocShow = (id) => { ocS().id = id; ui.ocMenu = null; };
   const ocStock = (id) => id === 'wealth' || /^[ga]:/.test(id), ocYear = (k) => k[0] === 'y', ocFy = (k) => ocYear(k) || (ui.view === 'forecast' && ocStock(ocId())), ocLab = (k) => (ocYear(k) ? fcYear(k).code : ocFy(k) ? yearCode(fyOf(k), 'A') : ML(k)); // on Forecast a balance reads year by year
-  const ocName = (id) => ({ left: 'Left over', leftx: 'Left over without bonus', 'in.total': 'Money in', 'in.pay': 'Net pay', 'in.bonus': 'Bonus', 'in.other': 'Other income', 'cost.total': 'Costs', rest: 'Other', wealth: 'Net worth' }[id] || (id.startsWith('g:') ? GRP.find((g) => g[0] === id.slice(2))[1] : id.startsWith('a:') ? accName(id.slice(2)) : id.startsWith('cat:') ? id.slice(4) : id.startsWith('m:') ? OT_METRICS.find((m) => m[1] === id.slice(2))[0] : (C.BUCKET6.find(([b]) => b === id.slice(5)) || [id, id])[1]));
+  const ocName = (id) => ({ left: 'Left over', leftx: 'Left over without bonus', 'in.total': 'Money in', 'in.pay': 'Net pay', 'in.bonus': 'Bonus', 'in.other': 'Other income', 'in.direct': 'Straight to savings', 'cost.total': 'Costs', rest: 'Other', wealth: 'Net worth' }[id] || (id.startsWith('g:') ? GRP.find((g) => g[0] === id.slice(2))[1] : id.startsWith('a:') ? accName(id.slice(2)) : id.startsWith('cat:') ? id.slice(4) : id.startsWith('m:') ? OT_METRICS.find((m) => m[1] === id.slice(2))[0] : (C.BUCKET6.find(([b]) => b === id.slice(5)) || [id, id])[1]));
   const ocGrp = (id) => (id[0] === 'g' ? id.slice(2) : grpOf(acc(id.slice(2)))); // the group a balance belongs to
   const ocUp = (id) => (id.startsWith('g:') ? 'wealth' : id.startsWith('a:') ? 'g:' + grpOf(acc(id.slice(2))) : id.startsWith('cat:') ? 'cost.' + C.bucket6Of(id.slice(4)) : /^cost\.(?!total)/.test(id) ? 'cost.total' : /^in\.(?!total)/.test(id) ? 'in.total' : null);
   const ocUnit = (id) => (ocStock(id) ? 'balance' : id === 'm:rate' ? '%' : OC_COUNT.includes(id.slice(2)) ? 'n' : '€');
@@ -187,7 +187,7 @@
   const ocVal = (k, id) => (ocStock(id) ? ocWorth(k, id) : ocYear(k) ? ocGet(fcYear(k).fig, id) / 12 : ocGet(pl(k), id));
   function ocParts(id, ks) {
     if (id === 'wealth') return GRP.map(([g]) => 'g:' + g).filter((g) => ks.some((k) => Math.abs(ocVal(k, g)) >= 0.5)); if (id === 'g:cur' && ui.view === 'forecast') return []; if (id.startsWith('g:')) return byType().filter((a) => grpOf(a) === id.slice(2)).map((a) => 'a:' + a.id).filter((a) => ks.some((k) => Math.abs(ocVal(k, a) || 0) >= 0.5)); if (ui.view === 'forecast' && id !== 'cost.total' && id !== 'in.total') return [];
-    if (id === 'cost.total') return C.BUCKET6.map(([b]) => 'cost.' + b); if (id === 'in.total') return ['in.pay', 'in.bonus', 'in.other']; if (!id.startsWith('cost.')) return [];
+    if (id === 'cost.total') return C.BUCKET6.map(([b]) => 'cost.' + b); if (id === 'in.total') return ['in.pay', 'in.bonus', 'in.other', 'in.direct']; if (!id.startsWith('cost.')) return [];
     const all = book().period(ks).cats, sum = (c) => all[c], l = Object.keys(all).filter((c) => C.bucket6Of(c) === id.slice(5) && sum(c) >= 1).sort((x, y) => sum(y) - sum(x)).map((c) => 'cat:' + c);
     return l.length > 6 ? l.slice(0, 5).concat('rest') : l;
   }
@@ -229,7 +229,7 @@
     const cats = [...new Set(otClosed().concat(D.now.key).flatMap((k) => Object.entries(pl(k).cats).filter(([, v]) => Math.abs(v) >= 0.5).map(([c]) => c)))].sort((a, b) => a.localeCompare(b));
     const opt = (id, sub) => { const on = id === cur; return `<button type="button" role="option" aria-selected="${on}" class="oc-o${sub ? ' sub' : ''}${on ? ' on' : ''}" data-ot="oc-only" data-v="${esc(id)}"><span>${esc(ocName(id))}</span>${on ? icon('check', 'sm') : ''}</button>`; }, grp = (l, items) => (items.join('') ? `<div class="oc-gr"><div class="oc-gt">${l}</div>${items.join('')}</div>` : '');
     const accs = GRP.flatMap(([g]) => [opt('g:' + g), ...byType().filter((x) => grpOf(x) === g && !(ui.view === 'forecast' && x.type === 'cash') && otClosed().concat(D.now.key).some((k) => Math.abs(ocVal(k, 'a:' + x.id)) >= 0.5)).map((x) => opt('a:' + x.id, 1))]), fc = ui.view === 'forecast';
-    const worth = ui.view === 'time' ? '' : grp('Wealth', [opt('wealth'), ...accs]), flows = ui.view === 'worth' ? '' : `${grp('Result', (fc ? ['left'] : ['left', 'leftx', 'm:rate']).map((x) => opt(x)))}${grp('Money in', ['in.total', 'in.pay', 'in.bonus', 'in.other'].map((x) => opt(x)))}${grp('Costs', [opt('cost.total'), ...C.BUCKET6.flatMap(([b]) => [opt('cost.' + b), ...(fc ? [] : cats.filter((c) => C.bucket6Of(c) === b).map((c) => opt('cat:' + c, 1)))])])}${fc ? '' : grp('Habits', OT_METRICS.filter((m) => m[1] !== 'rate').map((m) => opt('m:' + m[1])))}`;
+    const worth = ui.view === 'time' ? '' : grp('Wealth', [opt('wealth'), ...accs]), flows = ui.view === 'worth' ? '' : `${grp('Result', (fc ? ['left'] : ['left', 'leftx', 'm:rate']).map((x) => opt(x)))}${grp('Money in', ['in.total', 'in.pay', 'in.bonus', 'in.other', 'in.direct'].map((x) => opt(x)))}${grp('Costs', [opt('cost.total'), ...C.BUCKET6.flatMap(([b]) => [opt('cost.' + b), ...(fc ? [] : cats.filter((c) => C.bucket6Of(c) === b).map((c) => opt('cat:' + c, 1)))])])}${fc ? '' : grp('Habits', OT_METRICS.filter((m) => m[1] !== 'rate').map((m) => opt('m:' + m[1])))}`;
     return `<div class="oc-menu" role="listbox" aria-label="Show">${worth}${flows}</div>`;
   }
   // ---------- what matters for each kind of money, and the drawing that answers it ----------
@@ -237,7 +237,7 @@
   function dayLine(Y) {
     const W = chW(), H = chH(), L = ch('left'), T = ch('top'), B = ch('foot'), P = Y.days, n = P.length - 1, hi = Math.max(1, Y.high.amount), lo = Math.min(0, Y.low.amount * 1.3), y = (v) => T + (H - T - B) * (hi - v) / (hi - lo), x = (i) => L + (W - L - ch('dot')) * i / n, l = P.map((p, i) => [x(i), y(p.amount)]), at = (p) => P.findIndex((q) => q.date === p.date), hx = x(at(Y.high));
     const months = P.map((p, i) => [p.date, i]).filter(([d, i]) => d.slice(8) === '01' && x(i) < W - 12), every = Math.ceil(30 * months.length / (W - L));
-    return chSvg(W, H, chAxis(lo, hi, y, W, 4) + `<path class="ch-zone" d="${chPath(l.concat([[x(n), y(0)], [x(0), y(0)]]))}Z"/><path class="ln" d="${chPath(l)}"/>` + chDot(hx, y(Y.high.amount)) + chDot(x(at(Y.low)), y(Y.low.amount), Y.low.amount < 0 ? 'over' : '') + svgT(Math.min(W - 24, Math.max(L + 24, hx)), y(Y.high.amount) - 10, frNum(Math.round(Y.high.amount)), 'cap', 'middle') + months.map(([d, i], q) => (q % every ? '' : svgT(x(i), H - 6, ML(d.slice(0, 7)).slice(0, 3), 'axis', 'middle'))).join(''), `Balance day by day, from ${eurT(Y.low.amount)} to ${eurT(Y.high.amount)}`);
+    return chSvg(W, H, chAxis(lo, hi, y, W, 4) + `<path class="ch-zone" d="${chPath(l.concat([[x(n), y(0)], [x(0), y(0)]]))}Z"/><path class="ln" d="${chPath(l)}"/>` + chDot(hx, y(Y.high.amount)) + chDot(x(at(Y.low)), y(Y.low.amount), Y.low.amount < 0 ? 'over' : '') + svgT(Math.min(W - 24, Math.max(L + 24, hx)), y(Y.high.amount) - 10, frNum(Math.round(Y.high.amount)), 'cap', 'middle') + months.map(([d, i], q) => (q % every ? '' : svgT(x(i), H - ch('cap'), ML(d.slice(0, 7)).slice(0, 3), 'axis', 'middle'))).join(''), `Balance day by day, from ${eurT(Y.low.amount)} to ${eurT(Y.high.amount)}`);
   }
   // the money that is open, as the engine gives it. Wealth is the past, by month; Forecast is the plan, by year: { rows, main, split, flow, key }. A row's dot is its colour in the graph; the key names the other colours
   function insight(id, d) {
@@ -283,7 +283,7 @@
   const cycleCode = (k) => monCode(k, D.complete.includes(k) ? 'A' : 'C');
   const monCode = (k, kind) => ML(k).replace(' ', '') + kind;
   const yearCode = (y, kind) => 'FY' + String(y).slice(2) + kind; // fiscal year Nov to Oct, named by the year it ends in
-  const fyOf = (k) => +k.slice(0, 4) + (+k.slice(5, 7) >= 11 ? 1 : 0);
+  const fyOf = C.fyOf;
   function periodHtml() {
     const ks = cycleKeys(); if (!ks.length) return ''; const m = sharedMonth(); const i = ks.indexOf(m);
     return `<div class="per" role="group" aria-label="Cycle"><button type="button" class="btn-icon" data-act="per" data-v="-1" aria-label="Previous cycle" ${i <= 0 ? 'disabled' : ''}>${icon('chevL')}</button>

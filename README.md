@@ -47,7 +47,12 @@ Balance = balance at the last closed month + transactions since, for every accou
 For each month: start + left over - lent + gains + interest + unexplained + exchange + one-sided transfers + opening balances = end. `month(key).addsUp` checks it.
 
 ## The budget
-Free spending is everything in Everyday, Lifestyle and Trips, one-offs aside. A month's budget is the median of the last 6 closed months, less the percentage in Settings (10%). It changes only when a month closes. Bills, tax, family support and loans stay outside it. `steering(key)` gives what is left, the even pace and where the month is heading.
+Free spending is daily life: Everyday and Lifestyle, one-offs aside. A month's budget is a twelfth of the year planned for them in Forecast, growth included, from November to October. Nothing is carried over from one month to the next. A year without a plan uses the median of the last 6 closed months, less the percentage in Settings (10%). Trips, bills, tax, family support and loans stay outside it. `steering(key)` gives what is left, the even pace and where the month is heading; `planMonth` the same by group; `outlook` the month from money in to what is saved.
+
+`planYear()` sets the fiscal year so far, as the FY column of Over time has it, against the whole plan. A group is over when it has used more of its plan than has gone of the year.
+
+## The usual
+One definition everywhere: the median of the last 6 complete months at home, without days away, one-offs and the bonus (`usual`). Its counts (`usualCounts`) and Monthly habits are made of the same lines (`usualLines`). Habits compares the last 3 months at home with the ones before, so it says before, not usual.
 
 ## Closing a month
 A month runs from the 23rd to the 22nd. It closes when its bank files are complete, every line has a category and Reconcile has nothing left. A closed month is locked: it remembers its lines and balances, and a late one from the last 3 days before the current month counts in it, marked with its real month.
@@ -86,6 +91,14 @@ create policy "own rows" on public.ledger_kv
 The app then saves every change to Supabase and reloads changes from other devices each time you come back to it. If two devices edit the same thing at once, the last save wins.
 
 **Another backend:** write an object with `init`, `get`, `set`, `list` and `remove` in `storage.js`, and pick it in the `Store` line at the bottom. No page needs to change.
+
+## Version 13.2
+- Steering: the budget comes from the plan in Forecast. Left to spend opens by group, Plan used opens the year against the plan, and This month is a graph from money in to what is saved. The four sheets share one design; Bills to come ends with what is paid and the bills of the month.
+- One usual for amounts, counts and habits. Daily spending says below usual: left is for the budget only.
+- Money in has the same parts on every page: net pay, bonus, other income, straight to savings. In Forecast, net pay no longer holds other income.
+- Account types have the same names in Settings as on Wealth. Table rows are 36 high (`--row-h`).
+- The fiscal year has one rule (`fyOf` in core.js) and the plan one (`lineAt` in engine.js).
+- New in the engine: `planMonth`, `planYear`, `outlook`, `usualLines`.
 
 ## Version 13.1
 - Month, iPad held sideways: two columns. Day to day sits under the statement, Daily spending under the metrics.

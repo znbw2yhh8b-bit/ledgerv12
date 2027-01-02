@@ -4,7 +4,7 @@
   const book = () => bookC || (bookC = Engine.build(Engine.facts(S), todayISO()));
 
   // ---------- accounts: what one is follows from its type and its bank files, never from its name ----------
-  const TYPES = [['cash', 'Cash'], ['savings', 'Savings'], ['invested', 'Invested'], ['locked', 'Locked'], ['deposit', 'Deposit']];
+  const TYPES = [['cash', 'Current accounts'], ['savings', 'Savings'], ['invested', 'Investments'], ['locked', 'Locked'], ['deposit', 'Deposit']];
   const acc = (id) => S.accounts.find((a) => a.id === id) || { id, name: id || '' };
   const accName = (id) => acc(id).name;
   const hasFile = (id) => Object.values(S.files).some((f) => f.account === id);
@@ -84,6 +84,6 @@
   }
   // a first plan from your usual month, for you to correct
   function planFromUsual() {
-    const U = usualOf(book().now); if (!U) return; const from = fcYStart(), g = +S.plan.inflation || 0; S.plan.income = [{ id: 'pay', name: 'Net pay', amount: Math.round(U.spendable * 12), from, growth: g }];
+    const U = usualOf(book().now); if (!U) return; const from = fcYStart(), g = +S.plan.inflation || 0; S.plan.income = [['pay', 'Net pay', U.pay], ['other', 'Other income', U.other]].filter(([, , v]) => v > 0).map(([id, name, v]) => ({ id, name, amount: Math.round(v * 12), from, growth: g }));
     S.plan.costs = U.buckets.filter((b) => b.amt > 0).map((b) => ({ id: 'c' + b.id, bucket: b.id, amount: Math.round(b.amt * 12), from, growth: g })); save(); changed();
   }

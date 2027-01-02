@@ -237,6 +237,8 @@
     return out;
   }
 
-  const Core = { sumDays, r2, sum, hash, addMonths, MONTHS, monthLabel, fmtDate, dayIdx, dayAdd, median, budgetMonth, monthRange, covers, CATS, BUCKET6, BUCKET6_OF, setCats, catGroup, bucket6Of, incomeCats, otherIncomeCats, otherIncome, RULES, categorise, titleCase, suggestKeyword, merchant, mandate, daysAway, flexDays, cumul, medCurve, parseCSV, csvToTx };
+  // the fiscal year of a month: November to October, named after its end
+  const fyOf = (k) => +k.slice(0, 4) + (+k.slice(5, 7) >= 11 ? 1 : 0);
+  const Core = { fyOf, sumDays, r2, sum, hash, addMonths, MONTHS, monthLabel, fmtDate, dayIdx, dayAdd, median, budgetMonth, monthRange, covers, CATS, BUCKET6, BUCKET6_OF, setCats, catGroup, bucket6Of, incomeCats, otherIncomeCats, otherIncome, RULES, categorise, titleCase, suggestKeyword, merchant, mandate, daysAway, flexDays, cumul, medCurve, parseCSV, csvToTx };
   if (typeof module !== 'undefined' && module.exports) module.exports = Core; else root.Core = Core;
 })(typeof window !== 'undefined' ? window : globalThis);
